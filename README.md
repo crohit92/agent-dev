@@ -15,8 +15,9 @@ herdr-swarm behaviour except two:
 - **An optional promoting agent.** When a seat is free and nothing is ready,
   it moves one not-ready item to ready, then starts its worker straight away.
 
-> **Status:** step 1 of 10 is built: the config, the program runner and
-> `doctor`. agent-dev does not claim or work items yet.
+> **Status:** steps 1 and 2 of 10 are built: the config, the program runner,
+> `doctor`, the slot table and its cross-process lock. agent-dev does not
+> claim or work items yet.
 
 ## What each machine needs
 
