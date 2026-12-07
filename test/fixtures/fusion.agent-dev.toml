@@ -1,0 +1,36 @@
+# GSSP-CL-fusion's .harness.toml, as agent-dev's project file. Test data only.
+criteria       = ".claude/review-criteria.md"
+assignee       = "me"
+decision_tag   = "needs-decision"
+merge_method   = "merge"
+delete_branch  = false
+claim_command  = ["python", ".claude/scripts/claim.py", "{id}"]
+close_command  = ["python", ".claude/scripts/close.py", "{id}", "{pr}"]
+
+[gates]
+lint  = "npm run lint"
+build = "npm run build"
+rules = "npm run rules"
+
+[pick]
+ready_tag          = "ready"
+hold_tags          = ["blocked", "needs-decision"]
+priority_field     = "Microsoft.VSTS.Common.BacklogPriority"
+release_date_first = true
+release_date_field = "Microsoft.VSTS.Scheduling.TargetDate"
+
+[[types]]
+name      = "Product Backlog Item"
+not_ready = { state = "New" }
+ready     = { state = "Committed" }
+claimed   = { state = "In Progress" }
+done      = { state = "Done" }
+removed   = { state = "Removed" }
+
+[[types]]
+name      = "Bug"
+not_ready = { state = "New" }
+ready     = { state = "Committed" }
+claimed   = { state = "In Progress" }
+done      = { state = "Done" }
+removed   = { state = "Removed" }

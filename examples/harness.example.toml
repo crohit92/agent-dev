@@ -1,0 +1,38 @@
+# harness.toml: YOUR agent-dev settings. It lives in the folder printed by
+#   herdr plugin config-dir agent-dev
+# Copy this file there and replace the example repo with yours.
+#
+# This file is personal. Team policy (work item types and states, how the next
+# item is chosen, gates, review criteria, merging) lives in each project's
+# .agent-dev.toml and cannot be set here; trying is an error that names the key.
+#
+# No secrets: agent-dev uses your existing `gh` and `az` sign-ins.
+
+[defaults]
+cap          = 1        # active work seats; 0 turns work off
+ceiling      = 8        # every slot in every phase; cap counts only active ones
+review_cap   = 1        # active review seats; 0 turns reviews off
+args         = []       # extra claude flags; never a permission mode or --settings
+loop_minutes = 3        # `/agent-dev start` runs `work` this often (1 to 1440)
+# Each slot's ports are base + slot number * stride, so no two slots share one.
+ports = { ux_base = 5173, mock_base = 5099, stride = 100 }
+
+[[repo]]
+id            = "example"
+path          = "C:/Users/you/src/example"   # the main checkout
+workspace     = "Example"                    # herdr workspace label; optional
+worktree_root = ".worktrees"
+
+  [[repo.source]]                            # the board agent-dev reads work from
+  kind    = "ado"
+  org     = "https://dev.azure.com/your-org"
+  project = "Your Project"
+  tag     = "example"                        # only items with this tag are this repo's
+
+  [repo.review]                              # where pull requests live
+  kind = "github"
+  repo = "your-org/example"
+
+  [repo.pick]                                # the promoting agent, for you
+  agent       = false                        # true = move the next item to ready when a seat is free
+  agent_model = "sonnet"
