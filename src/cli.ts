@@ -4,6 +4,7 @@
 //
 //   doctor                 is this machine ready to run workers?
 //   config [--repo ID]     both config files merged, as JSON
+//   queue [--repo ID]      what can start, what waits on a person; exit 0/1/2
 //
 // Exit codes: 0 done, 1 done with nothing to do or a check failed, 2 the tool
 // itself failed. An unexpected error is always 2, so a caller never reads a
@@ -12,6 +13,7 @@
 import { load, repoById } from "./config/load.ts";
 import { recordPointer, userConfigPath } from "./dirs.ts";
 import { cmdDoctor } from "./doctor.ts";
+import { cmdQueue, realQueueDeps } from "./engine/queue.ts";
 
 export type Command = (argv: string[]) => Promise<number>;
 
@@ -30,6 +32,7 @@ async function cmdConfig(argv: string[]): Promise<number> {
 export const COMMANDS: Record<string, Command> = {
   doctor: cmdDoctor,
   config: cmdConfig,
+  queue: async (argv) => cmdQueue(argv, await realQueueDeps()),
 };
 
 function usage(): void {

@@ -98,6 +98,7 @@ An item can be promoted only when all of these are true:
 |---|---|
 | `bun src/cli.ts doctor` | checks the tools, the Bun version and both config files |
 | `bun src/cli.ts config [--repo ID]` | prints both files merged, as JSON |
+| `bun src/cli.ts queue [--repo ID]` | lists what can start now and what waits on a person; reads the board, changes nothing |
 
 Exit codes: `0` done, `1` nothing to do or a check failed, `2` agent-dev
 itself failed.
