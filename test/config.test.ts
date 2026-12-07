@@ -127,6 +127,8 @@ describe("ownership", () => {
       assignee: "me",
       merge_method: "squash",
       delete_branch: true,
+      require_copilot: true,
+      copilot_wait_minutes: 30,
       workspace: "",
     });
     expect(r!.pick.agent).toBe(false);
@@ -288,6 +290,9 @@ describe("types of values", () => {
     [REPO, `merge_method = "fast"`, "'merge_method'"],
     [REPO, `delete_branch = "yes"`, "'delete_branch' must be true or false"],
     [REPO, `base_branch = ""`, "'base_branch'"],
+    [REPO, `require_copilot = "yes"`, "'require_copilot'"],
+    [REPO, `copilot_wait_minutes = 0`, "'copilot_wait_minutes'"],
+    [`${REPO}require_copilot = false`, "", "project policy"],
     [REPO, `auto_merge_authors = ["app/dependabot"]`, "needs a [repo.review]"],
     [`${REPO}[repo.review]\nkind = "gitlab"\nrepo = "a/b"`, "", "'review.kind'"],
     [`${REPO}[repo.review]\nkind = "github"\nrepo = "nope"`, "", "'review.repo' must be owner/name"],

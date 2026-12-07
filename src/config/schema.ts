@@ -72,6 +72,10 @@ export const PROJECT_DEFAULTS = {
   auto_merge_authors: [] as string[], // bot logins as `gh pr list --json author` prints them
   merge_method: "squash" as "merge" | "squash" | "rebase",
   delete_branch: true,
+  // The merge gate: Copilot must have reviewed the head commit. After this
+  // long without that review, the dashboard asks a person what to do.
+  require_copilot: true,
+  copilot_wait_minutes: 30,
   claim_command: [] as string[], // the repo's own claim, `{id}` = the item; exit 3 = someone else got it
   close_command: [] as string[], // the repo's own close, `{id}` and `{pr}`
 };
@@ -169,6 +173,8 @@ export const RepoConfig = z.strictObject({
   auto_merge_authors: z.array(z.string()),
   merge_method: z.enum(["merge", "squash", "rebase"], { error: "must be 'merge', 'squash' or 'rebase'" }),
   delete_branch: z.boolean({ error: "must be true or false" }),
+  require_copilot: z.boolean({ error: "must be true or false" }),
+  copilot_wait_minutes: count(1),
   claim_command: z.array(z.string()),
   close_command: z.array(z.string()),
   // both: personal on/off and model, project rules

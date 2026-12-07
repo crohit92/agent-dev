@@ -13,6 +13,7 @@ import { ConfigError, load } from "../config/load.ts";
 import type { RepoConfig, Source } from "../config/schema.ts";
 import { selectRepos } from "../config/select.ts";
 import { userConfigPath } from "../dirs.ts";
+import { GitHubPrs } from "../prs/github.ts";
 import { RunError } from "../util/run.ts";
 
 export interface Queue {
@@ -113,5 +114,12 @@ export async function cmdQueue(argv: string[], deps: CmdQueueDeps): Promise<numb
 
 export async function realQueueDeps(): Promise<CmdQueueDeps> {
   const path = await userConfigPath();
-  return { loadRepos: () => load(path), boardFor: realBoardFor, print: console.log, warn: console.error };
+  const prs = new GitHubPrs();
+  return {
+    loadRepos: () => load(path),
+    boardFor: realBoardFor,
+    reviews: async (repo) => (repo.review ? prs.reviewQueue(repo.review, repo.id) : []),
+    print: console.log,
+    warn: console.error,
+  };
 }

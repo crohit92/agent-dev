@@ -68,6 +68,11 @@ agent-dev never reads herdr-swarm's `.harness.toml`, so the two tools can be
 installed side by side. Don't run both on the same repo at once, though: both
 would claim from the same board.
 
+**The merge gate** holds every pull request until Copilot has reviewed its
+latest commit and a person has approved it. Set `require_copilot = false` for
+a project without Copilot review. After `copilot_wait_minutes` (30) with no
+Copilot review, the dashboard asks a person what to do.
+
 A project with no `.agent-dev.toml` loads, but it lists no work item types, so
 nothing is worked. `doctor` warns about it.
 
@@ -98,6 +103,7 @@ An item can be promoted only when all of these are true:
 |---|---|
 | `bun src/cli.ts doctor` | checks the tools, the Bun version and both config files |
 | `bun src/cli.ts config [--repo ID]` | prints both files merged, as JSON |
+| `bun src/cli.ts merge-check REPO PR` | one pull request's merge gate state, as JSON |
 | `bun src/cli.ts queue [--repo ID]` | lists what can start now and what waits on a person; reads the board, changes nothing |
 
 Exit codes: `0` done, `1` nothing to do or a check failed, `2` agent-dev
