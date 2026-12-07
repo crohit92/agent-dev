@@ -6,20 +6,22 @@
 //   config [--repo ID]     both config files merged, as JSON
 //   queue [--repo ID]      what can start, what waits on a person; exit 0/1/2
 //   merge-check REPO PR    one PR's merge gate state, as JSON; exit 0 mergeable
+//   hook EVENT             a Claude Code hook: JSON in on stdin, JSON out
 //
 // Exit codes: 0 done, 1 done with nothing to do or a check failed, 2 the tool
 // itself failed. An unexpected error is always 2, so a caller never reads a
 // crash as "nothing to do", and nobody sees a stack trace.
+//
+// Each command loads its own modules when it runs: hooks fire on every tool
+// call, so they must not pay for loading the whole engine.
 
-import { load, repoById } from "./config/load.ts";
-import { recordPointer, userConfigPath } from "./dirs.ts";
-import { cmdDoctor } from "./doctor.ts";
-import { cmdQueue, realQueueDeps } from "./engine/queue.ts";
-import { cmdMergeCheck, realMergeCheckDeps } from "./prs/merge-gate.ts";
+import { recordPointer } from "./dirs.ts";
 
 export type Command = (argv: string[]) => Promise<number>;
 
 async function cmdConfig(argv: string[]): Promise<number> {
+  const { load, repoById } = await import("./config/load.ts");
+  const { userConfigPath } = await import("./dirs.ts");
   let id: string | undefined;
   if (argv.length === 2 && argv[0] === "--repo") id = argv[1];
   else if (argv.length) {
@@ -32,10 +34,21 @@ async function cmdConfig(argv: string[]): Promise<number> {
 }
 
 export const COMMANDS: Record<string, Command> = {
-  doctor: cmdDoctor,
+  doctor: async (argv) => (await import("./doctor.ts")).cmdDoctor(argv),
   config: cmdConfig,
-  queue: async (argv) => cmdQueue(argv, await realQueueDeps()),
-  "merge-check": async (argv) => cmdMergeCheck(argv, await realMergeCheckDeps()),
+  queue: async (argv) => {
+    const q = await import("./engine/queue.ts");
+    return q.cmdQueue(argv, await q.realQueueDeps());
+  },
+  "merge-check": async (argv) => {
+    const m = await import("./prs/merge-gate.ts");
+    return m.cmdMergeCheck(argv, await m.realMergeCheckDeps());
+  },
+  hook: async (argv) => {
+    const [{ cmdHook }, { realHookDeps }] = await Promise.all([import("./hooks/index.ts"), import("./hooks/deps.ts")]);
+    const out = (s: string) => void process.stdout.write(`${s}\n`);
+    return cmdHook(argv, await Bun.stdin.text(), realHookDeps(), out, console.error);
+  },
 };
 
 function usage(): void {
