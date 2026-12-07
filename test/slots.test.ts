@@ -199,6 +199,13 @@ describe("updates", () => {
     expect(await table.findByJob("r", "1")).toMatchObject({ prompted: "review:abc", notesSeen: "2026-12-07T10:00:00Z", state: LOST });
   });
 
+  test("setGate records the merge gate's last word and the Copilot wait", async () => {
+    const s = await one();
+    expect((await table.load())[0]).toMatchObject({ gateState: "", gateMinutes: 0 });
+    await table.setGate(s.index, "waiting-copilot", 42);
+    expect((await table.load())[0]).toMatchObject({ gateState: "waiting-copilot", gateMinutes: 42 });
+  });
+
   test("becoming active again clears a nudge; staying active keeps it", async () => {
     const s = await one();
     await table.setNudged(s.index, "2026-09-30T10:00:00Z");

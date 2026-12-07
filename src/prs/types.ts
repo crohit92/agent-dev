@@ -42,6 +42,8 @@ export interface PrHost {
   /** Unresolved review threads, Copilot's included. */
   threads(repo: string, pr: number): Promise<ReviewThread[]>;
   merge(repo: string, pr: number, flags: string[]): Promise<void>;
+  /** Asks Copilot to review the PR's head again. */
+  requestCopilot(repo: string, pr: number): Promise<void>;
   /** Others' open PRs that have no review from the signed-in account on their head commit. */
   reviewQueue(review: Review, repoId: string): Promise<Job[]>;
 }

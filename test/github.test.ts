@@ -110,6 +110,12 @@ describe("lists and merge", () => {
     await expect(new GitHubPrs(f.runner).merge("o/r", 7, [])).rejects.toThrow("not mergeable");
   });
 
+  test("requestCopilot asks Copilot to review the PR again", async () => {
+    const f = new FakeRunner().on("pr edit", { stdout: "" });
+    await new GitHubPrs(f.runner).requestCopilot("o/r", 7);
+    expect(f.calls[0]!.argv).toEqual(["gh", "pr", "edit", "7", "--repo", "o/r", "--add-reviewer", "@copilot"]);
+  });
+
   test("prNumberFromOutput reads the number from a PR URL", () => {
     expect(prNumberFromOutput("https://github.com/o/r/pull/123\n")).toBe(123);
     expect(prNumberFromOutput("nothing")).toBeNull();

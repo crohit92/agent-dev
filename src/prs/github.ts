@@ -151,6 +151,10 @@ export class GitHubPrs implements PrHost {
     await this.gh(["pr", "merge", String(pr), "--repo", repo, ...flags]);
   }
 
+  async requestCopilot(repo: string, pr: number): Promise<void> {
+    await this.gh(["pr", "edit", String(pr), "--repo", repo, "--add-reviewer", "@copilot"]);
+  }
+
   async reviewQueue(review: Review, repoId: string): Promise<Job[]> {
     const rows = await this.json(["pr", "list", "--repo", review.repo, "--state", "open", "--limit", "200", "--json", PR_LIST_FIELDS]);
     if (!Array.isArray(rows)) throw new SourceError("gh pr list: not a list");

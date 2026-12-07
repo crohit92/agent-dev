@@ -28,3 +28,15 @@ describe("main", () => {
     expect((await new Response(proc.stderr).text()).trim()).toBe("unknown command: nope");
   });
 });
+
+describe("the herdr manifest", () => {
+  test("every action and event runs a command the cli has", async () => {
+    const { COMMANDS } = await import("../src/cli.ts");
+    const doc = Bun.TOML.parse(await Bun.file(`${import.meta.dir}/../herdr-plugin.toml`).text()) as { id: string; actions: Array<{ command: string[] }>; events: Array<{ command: string[] }> };
+    expect(doc.id).toBe("agent-dev");
+    for (const a of [...doc.actions, ...doc.events]) {
+      expect(a.command.slice(0, 2)).toEqual(["bun", "src/cli.ts"]);
+      expect(Object.keys(COMMANDS)).toContain(a.command[2]!);
+    }
+  });
+});

@@ -1,0 +1,72 @@
+id = "agent-dev"
+name = "agent-dev"
+version = "0.1.0"
+min_herdr_version = "0.9.1"
+description = "Unattended development work queue: board items in, reviewed pull requests out."
+platforms = ["windows", "macos", "linux"]
+
+[[actions]]
+id = "setup"
+title = "agent-dev: set up (check tools, link /agent-dev, write harness.toml)"
+command = ["bun", "src/cli.ts", "setup"]
+contexts = ["global"]
+
+[[actions]]
+id = "work"
+title = "agent-dev: work the board"
+command = ["bun", "src/cli.ts", "work"]
+contexts = ["global", "workspace"]
+
+[[actions]]
+id = "status"
+title = "agent-dev: status"
+command = ["bun", "src/cli.ts", "status"]
+contexts = ["global", "workspace"]
+
+[[actions]]
+id = "sweep"
+title = "agent-dev: sweep finished slots"
+command = ["bun", "src/cli.ts", "sweep"]
+contexts = ["global", "workspace"]
+
+[[actions]]
+id = "reconcile"
+title = "agent-dev: reconcile (dry run)"
+command = ["bun", "src/cli.ts", "reconcile"]
+contexts = ["global", "workspace"]
+
+[[actions]]
+id = "pause"
+title = "agent-dev: pause (claim nothing new)"
+command = ["bun", "src/cli.ts", "pause"]
+contexts = ["global", "workspace"]
+
+[[actions]]
+id = "resume"
+title = "agent-dev: resume"
+command = ["bun", "src/cli.ts", "resume"]
+contexts = ["global", "workspace"]
+
+[[actions]]
+id = "queue"
+title = "agent-dev: show the queue"
+command = ["bun", "src/cli.ts", "queue"]
+contexts = ["global"]
+
+[[actions]]
+id = "doctor"
+title = "agent-dev: check this machine"
+command = ["bun", "src/cli.ts", "doctor"]
+contexts = ["global"]
+
+[[events]]
+on = "pane.agent_status_changed"
+command = ["bun", "src/cli.ts", "reap"]
+
+[[events]]
+on = "pane.exited"
+command = ["bun", "src/cli.ts", "reap"]
+
+[[events]]
+on = "pane.closed"
+command = ["bun", "src/cli.ts", "reap"]

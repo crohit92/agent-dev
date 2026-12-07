@@ -1,0 +1,111 @@
+// setup (once per machine) and init (once per repo). Both write only what is
+// missing, and init checks the result loads before it writes anything.
+
+import { describe, expect, test } from "bun:test";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { parse } from "../src/config/load.ts";
+import { githubRepo, initRepo, linkMod, parseInitArgs, writeUserConfig } from "../src/setup.ts";
+import { gitMust } from "./helpers/engine.ts";
+
+const tmp = () => mkdtempSync(join(tmpdir(), "agent-dev-setup-"));
+const ROOT = join(import.meta.dir, "..");
+
+describe("setup", () => {
+  test("links the mod into the skills folder once, and relinks a stale link", () => {
+    const home = tmp();
+    const target = join(home, "mod-a");
+    mkdirSync(target);
+    expect(linkMod(target, join(home, "skills", "agent-dev"))).toContain("linked");
+    expect(realpathSync(join(home, "skills", "agent-dev"))).toBe(realpathSync(target));
+    expect(linkMod(target, join(home, "skills", "agent-dev"))).toContain("ok");
+    const other = join(home, "mod-b");
+    mkdirSync(other);
+    expect(linkMod(other, join(home, "skills", "agent-dev"))).toContain("relinked");
+    expect(realpathSync(join(home, "skills", "agent-dev"))).toBe(realpathSync(other));
+  });
+
+  test("a real folder where the link goes is never touched", () => {
+    const home = tmp();
+    mkdirSync(join(home, "skills", "agent-dev"), { recursive: true });
+    expect(linkMod(join(ROOT, "mod"), join(home, "skills", "agent-dev"))).toContain("skipped");
+    expect(lstatSync(join(home, "skills", "agent-dev")).isSymbolicLink()).toBe(false);
+  });
+
+  test("writes harness.toml from the example only when there is none", () => {
+    const cfg = tmp();
+    expect(writeUserConfig(join(cfg, "harness.toml"))).toContain("wrote");
+    writeFileSync(join(cfg, "harness.toml"), "# mine\n");
+    expect(writeUserConfig(join(cfg, "harness.toml"))).toContain("ok");
+    expect(readFileSync(join(cfg, "harness.toml"), "utf8")).toBe("# mine\n");
+  });
+});
+
+describe("init", () => {
+  test("flags: --path and both ADO flags are required; --github takes owner/repo", () => {
+    expect(parseInitArgs(["--path", "C:/r", "--ado-org", "https://dev.azure.com/o", "--ado-project", "P"])).toMatchObject({ path: "C:/r" });
+    for (const bad of [[], ["--path"], ["--path", "C:/r"], ["--path", "C:/r", "--ado-org", "o"], ["--path", "C:/r", "--ado-org", "o", "--ado-project", "p", "--github", "nope"], ["--bogus", "x"]]) {
+      expect(() => parseInitArgs(bad)).toThrow();
+    }
+  });
+
+  test("reads OWNER/REPO from any github.com remote form", () => {
+    expect(githubRepo("https://github.com/AIZ-GL/GSSP-CL-fusion.git")).toBe("AIZ-GL/GSSP-CL-fusion");
+    expect(githubRepo("git@github.com:o/r.git")).toBe("o/r");
+    expect(githubRepo("https://me@github.com/o/r")).toBe("o/r");
+    expect(githubRepo("https://dev.azure.com/o/p/_git/r")).toBeNull();
+  });
+
+  async function checkout() {
+    const t = tmp();
+    const repo = join(t, "My Repo");
+    mkdirSync(repo);
+    await gitMust(repo, ["init", "-q", "-b", "main"]);
+    await gitMust(repo, ["remote", "add", "origin", "https://github.com/o/my-repo.git"]);
+    return { t, repo, cfg: join(t, "cfg", "harness.toml") };
+  }
+  const opts = (repo: string, extra: Record<string, string> = {}) => ({ path: repo, "ado-org": "https://dev.azure.com/o", "ado-project": "P", "ado-tag": "mine", ...extra });
+
+  test("adds the repo to a fresh harness.toml and writes a starter project file; the result loads", async () => {
+    const { repo, cfg } = await checkout();
+    const lines: string[] = [];
+    expect(await initRepo(opts(repo), cfg, (l) => void lines.push(l))).toBe(0);
+    const text = readFileSync(cfg, "utf8");
+    expect(text).toContain('id   = "my-repo"');
+    expect(text).toContain('tag     = "mine"');
+    expect(text).toContain('repo = "o/my-repo"');
+    expect(existsSync(join(repo, ".agent-dev.toml"))).toBe(true);
+    const repos = parse(Bun.TOML.parse(text) as never, cfg);
+    expect(repos.map((r) => r.id)).toEqual(["my-repo"]);
+    expect(repos[0]!.types.map((t) => t.name)).toEqual(["Product Backlog Item", "Bug"]);
+    expect(lines.join("\n")).toContain("/agent-dev start");
+  });
+
+  test("an existing project file is the team's and is never touched; a repo already listed stays", async () => {
+    const { repo, cfg } = await checkout();
+    writeFileSync(join(repo, ".agent-dev.toml"), "criteria = \"x.md\"\n");
+    await initRepo(opts(repo), cfg, () => {});
+    const before = readFileSync(cfg, "utf8");
+    const lines: string[] = [];
+    expect(await initRepo(opts(repo), cfg, (l) => void lines.push(l))).toBe(0);
+    expect(readFileSync(cfg, "utf8")).toBe(before);
+    expect(readFileSync(join(repo, ".agent-dev.toml"), "utf8")).toBe('criteria = "x.md"\n');
+    expect(lines.join("\n")).toContain("is this checkout");
+  });
+
+  test("an id another repo already has is refused, and nothing is written", async () => {
+    const { repo, cfg, t } = await checkout();
+    mkdirSync(join(t, "cfg"), { recursive: true });
+    writeFileSync(cfg, '[[repo]]\nid = "my-repo"\npath = "C:/elsewhere"\n');
+    await expect(initRepo(opts(repo), cfg, () => {})).rejects.toThrow("pass --id");
+    expect(existsSync(join(repo, ".agent-dev.toml"))).toBe(false);
+  });
+
+  test("a remote that is not on GitHub needs --github", async () => {
+    const { repo, cfg } = await checkout();
+    await gitMust(repo, ["remote", "set-url", "origin", "https://dev.azure.com/o/p/_git/r"]);
+    await expect(initRepo(opts(repo), cfg, () => {})).rejects.toThrow("--github OWNER/REPO");
+    expect(await initRepo(opts(repo, { github: "o/r" }), cfg, () => {})).toBe(0);
+  });
+});

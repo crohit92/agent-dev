@@ -7,6 +7,10 @@
 //   queue [--repo ID]      what can start, what waits on a person; exit 0/1/2
 //   merge-check REPO PR    one PR's merge gate state, as JSON; exit 0 mergeable
 //   hook EVENT             a Claude Code hook: JSON in on stdin, JSON out
+//   work, sweep, status, board, pause, resume, seats, start, reap, release,
+//   reconcile, decisions, answer      the engine (README has each one)
+//   setup                  once per machine: tools, the /agent-dev link, harness.toml
+//   init --path DIR ...    once per repo: its [[repo]] entry and a starter .agent-dev.toml
 //
 // Exit codes: 0 done, 1 done with nothing to do or a check failed, 2 the tool
 // itself failed. An unexpected error is always 2, so a caller never reads a
@@ -33,7 +37,14 @@ async function cmdConfig(argv: string[]): Promise<number> {
   return 0;
 }
 
+const engine =
+  (name: string): Command =>
+  async (argv) =>
+    (await import("./engine/commands.ts")).ENGINE_COMMANDS[name]!(argv);
+const ENGINE = ["work", "sweep", "status", "board", "pause", "resume", "seats", "start", "reap", "release", "reconcile", "decisions", "answer"];
+
 export const COMMANDS: Record<string, Command> = {
+  ...Object.fromEntries(ENGINE.map((n) => [n, engine(n)])),
   doctor: async (argv) => (await import("./doctor.ts")).cmdDoctor(argv),
   config: cmdConfig,
   queue: async (argv) => {
@@ -43,6 +54,27 @@ export const COMMANDS: Record<string, Command> = {
   "merge-check": async (argv) => {
     const m = await import("./prs/merge-gate.ts");
     return m.cmdMergeCheck(argv, await m.realMergeCheckDeps());
+  },
+  setup: async (argv) => {
+    if (argv.length) {
+      console.error("usage: agent-dev setup");
+      return 2;
+    }
+    const [{ cmdDoctor }, s, { userConfigPath }, { join }] = await Promise.all([import("./doctor.ts"), import("./setup.ts"), import("./dirs.ts"), import("node:path")]);
+    const tools = await cmdDoctor([]);
+    const linked = s.linkMod(join(import.meta.dir, "..", "mod"), join(s.skillsHome(), "agent-dev"));
+    console.log(linked);
+    console.log(s.writeUserConfig(await userConfigPath()));
+    return tools === 0 && !linked.startsWith("skipped") ? 0 : 1;
+  },
+  init: async (argv) => {
+    const [s, { userConfigPath }] = await Promise.all([import("./setup.ts"), import("./dirs.ts")]);
+    try {
+      return await s.initRepo(s.parseInitArgs(argv), await userConfigPath(), console.log);
+    } catch (err) {
+      console.error((err as Error).message);
+      return 2;
+    }
   },
   hook: async (argv) => {
     const [{ cmdHook }, { realHookDeps }] = await Promise.all([import("./hooks/index.ts"), import("./hooks/deps.ts")]);

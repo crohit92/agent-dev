@@ -51,6 +51,8 @@ export const Slot = z.object({
   statusAt: z.string().default(""),
   nudgedAt: z.string().default(""), // when an idle worker with no outcome was nudged
   notesSeen: z.string().default(""), // newest PR comment already passed to the worker
+  gateState: z.string().default(""), // the merge gate's last word on the PR
+  gateMinutes: z.number().int().default(0), // minutes the PR has waited on Copilot, while it does
 });
 export type Slot = z.infer<typeof Slot>;
 export type Ports = RepoConfig["ports"];
@@ -222,6 +224,13 @@ export class Table {
 
   setNotesSeen(index: number, at: string, paneId?: string): Promise<void> {
     return this.update(index, paneId, (s) => void (s.notesSeen = at));
+  }
+
+  setGate(index: number, state: string, minutes: number, paneId?: string): Promise<void> {
+    return this.update(index, paneId, (s) => {
+      s.gateState = state;
+      s.gateMinutes = minutes;
+    });
   }
 
   setPrompted(index: number, key: string, paneId?: string): Promise<void> {
