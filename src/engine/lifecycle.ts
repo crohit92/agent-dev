@@ -329,7 +329,7 @@ function markWorking(slot: Slot, mc: MergeCheck): void {
 
 export interface WorkHooks {
   /** Runs after the queue is dispatched: the promoting agent's step (engine/promote.ts). */
-  afterDispatch?: (counts: Counts, dispatchedIssues: number) => Promise<void>;
+  afterDispatch?: (counts: Counts, queue: Queue) => Promise<void>;
 }
 
 /** Sweep, drive every PR, auto-merge, start reviews, then top up items. */
@@ -441,7 +441,6 @@ export async function runWork(env: Env, repos: RepoConfig[], q: Queue, hooks: Wo
   }
   // Where each repo's new workers open, found only when it has a job.
   const homes = new Map<string, [string, string | null] | null>();
-  let issues = 0;
   for (const [job, kind] of jobs) {
     const repo = byId.get(job.repo);
     if (!repo) {
@@ -463,7 +462,6 @@ export async function runWork(env: Env, repos: RepoConfig[], q: Queue, hooks: Wo
     try {
       if (await dispatchOne(env, repo, job, kind, where)) {
         c.dispatched++;
-        if (kind === ISSUE) issues++;
       }
     } catch (err) {
       c.failed++;
@@ -476,7 +474,7 @@ export async function runWork(env: Env, repos: RepoConfig[], q: Queue, hooks: Wo
       return c;
     }
   }
-  if (hooks.afterDispatch) await hooks.afterDispatch(c, issues);
+  if (hooks.afterDispatch) await hooks.afterDispatch(c, q);
   return c;
 }
 
