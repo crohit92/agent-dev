@@ -15,15 +15,14 @@ herdr-swarm behaviour except two:
 - **An optional promoting agent.** When a seat is free and nothing is ready,
   it moves one not-ready item to ready, then starts its worker straight away.
 
-> **Status:** steps 1 to 7 of 10 are built: config, board, pull requests and
-> the merge gate, herdr panes, guard-rail hooks, and the engine. Not yet
-> tried on a real item.
+> **Status:** steps 1 to 9 of 10 are built and tested. Step 10, one real item
+> from start to finish, has not been run yet.
 
 ## What each machine needs
 
 | Tool | Why | Install |
 |---|---|---|
-| Bun 1.3 or later | agent-dev runs on it, and so do the guard-rail hooks | `winget install Oven-sh.Bun` |
+| Bun 1.3 or later, as `bun.exe` on PATH | agent-dev runs on it, and so do the guard-rail hooks. herdr starts it by name, which on Windows finds only an `.exe`, so npm's `bun.cmd` wrapper is not enough | `winget install Oven-sh.Bun` |
 | git | worktrees and branches | |
 | gh | pull requests, reviews, merges | then `gh auth login` |
 | az | the Azure DevOps board | then `az login` |
@@ -97,21 +96,45 @@ An item can be promoted only when all of these are true:
 - it is assigned as `assignee` says;
 - every item it depends on is in its type's `done` stage.
 
+## Use it from Claude Code
+
+`bun src/cli.ts setup` links the `/agent-dev` command into Claude Code. In a
+session in the project's checkout, inside a herdr pane:
+
+| Command | Does |
+|---|---|
+| `/agent-dev init --ado-org URL --ado-project NAME [--ado-tag TAG]` | adds this checkout to your harness.toml, and writes a starter `.agent-dev.toml` if the project has none |
+| `/agent-dev start` | new workers open in this herdr workspace; runs `work` now and every `loop_minutes` |
+| `/agent-dev stop` | stops this session's timer; a freed seat still starts `work` |
+| `/agent-dev` | opens the dashboard: one block per worker, the merge gate's wait, decisions with an answer box, the report |
+| `/agent-dev decisions` | asks each pending decision in turn, oldest first |
+| `/agent-dev pause [reason]` / `resume` | no new claims or reviews; work in flight still finishes |
+| `/agent-dev seats [work N] [review N]` / `seats reset` | change the seats until reset |
+
 ## Commands
 
 | Command | Does |
 |---|---|
-| `bun src/cli.ts doctor` | checks the tools, the Bun version and both config files |
-| `bun src/cli.ts config [--repo ID]` | prints both files merged, as JSON |
-| `bun src/cli.ts merge-check REPO PR` | one pull request's merge gate state, as JSON |
-| `bun src/cli.ts queue [--repo ID]` | lists what can start now and what waits on a person; reads the board, changes nothing |
+| `doctor` | checks the tools, the Bun version and both config files |
+| `config [--repo ID]` | prints both files merged, as JSON |
+| `queue [--repo ID]` | lists what can start now and what waits on a person; reads the board, changes nothing |
+| `merge-check REPO PR` | one pull request's merge gate state, as JSON |
+| `work --repo ID` | one run: sweep, drive every PR, merge what the gate allows, start reviews, top up items, promote one when on |
+| `status`, `board` | the report; the dashboard's JSON |
+| `sweep [--force]` | clear finished slots; `--force` hands back every lost one |
+| `reconcile [--apply]` | recover slots whose pane is gone, only where nothing can be lost |
+| `decisions`, `answer REPO ID TEXT` | list what waits on a person; answer one |
+| `pause`, `resume`, `seats`, `start`, `release N` | as in the table above; `release` drops a row by hand |
+| `setup`, `init` | once per machine; once per repo |
+| `hook EVENT`, `reap` | run by Claude Code and herdr, not by people |
 
-Exit codes: `0` done, `1` nothing to do or a check failed, `2` agent-dev
-itself failed.
+Each is `bun src/cli.ts <command>`. Exit codes: `0` done, `1` nothing to do or
+a check failed, `2` agent-dev itself failed.
 
 ## Develop
 
 ```bash
-bun test            # every test; no network
+bun run test        # every test; no network (real git, so a few minutes on Windows)
+bun run test:mod    # the /agent-dev dashboard's tests
 bun run typecheck   # tsc --noEmit
 ```

@@ -35,6 +35,7 @@ export interface DoctorDeps {
   userPath: () => Promise<string>;
   load: (path: string) => RepoConfig[];
   exists: (path: string) => boolean;
+  platform: string;
 }
 
 export const realDeps = (): DoctorDeps => ({
@@ -44,6 +45,7 @@ export const realDeps = (): DoctorDeps => ({
   userPath: () => userConfigPath(),
   load: (p) => load(p),
   exists: existsSync,
+  platform: process.platform,
 });
 
 function parts(v: string): number[] {
@@ -71,6 +73,13 @@ export async function doctor(deps: DoctorDeps): Promise<Line[]> {
       ? { status: "ok", text: `bun ${deps.bunVersion}` }
       : { status: "missing", text: `bun ${deps.wantBun}: this is ${deps.bunVersion}; install it with \`winget install Oven-sh.Bun\`` },
   );
+  // herdr's actions and events, and the dashboard, start `bun` by name with no shell.
+  // On Windows that finds only an .exe: npm's bun.cmd wrapper cannot be started that way.
+  const onPath = deps.which("bun");
+  if (!onPath) lines.push({ status: "missing", text: "bun is not on PATH; install it with `winget install Oven-sh.Bun`" });
+  else if (deps.platform === "win32" && !onPath.toLowerCase().endsWith(".exe")) {
+    lines.push({ status: "missing", text: `bun on PATH is ${onPath}, a wrapper herdr cannot start; install bun.exe with \`winget install Oven-sh.Bun\`` });
+  } else lines.push({ status: "ok", text: `bun on PATH ${onPath}` });
   for (const [exe, why] of TOOLS) {
     const found = deps.which(exe);
     lines.push(found ? { status: "ok", text: `${exe} ${found}` } : { status: "missing", text: `${exe}: ${why}` });

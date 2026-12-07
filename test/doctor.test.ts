@@ -16,6 +16,7 @@ function deps(over: Partial<DoctorDeps> = {}): DoctorDeps {
     userPath: async () => "C:/cfg/harness.toml",
     load: () => [repo()],
     exists: () => true,
+    platform: "win32",
     ...over,
   };
 }
@@ -40,13 +41,20 @@ describe("doctor", () => {
   test("all present: every line ok and exit 0", async () => {
     const lines = await doctor(deps());
     expect(lines.every((l) => l.status === "ok")).toBe(true);
-    expect(lines.map((l) => l.text.split(" ")[0])).toEqual(["bun", ...TOOLS.map(([t]) => t), "config", "r:"]);
+    expect(lines.map((l) => l.text.split(" ")[0])).toEqual(["bun", "bun", ...TOOLS.map(([t]) => t), "config", "r:"]);
     expect(await cmdDoctor([], deps())).toBe(0);
   });
 
   test("an old Bun is missing, with the install command", async () => {
     expect((await statuses(deps({ bunVersion: "1.1.0" })))[0]).toContain("winget install Oven-sh.Bun");
     expect(await cmdDoctor([], deps({ bunVersion: "1.1.0" }))).toBe(1);
+  });
+
+  test("on Windows, bun on PATH must be bun.exe: herdr and the dashboard cannot start a .cmd wrapper", async () => {
+    const cmd = deps({ platform: "win32", which: (n) => (n === "bun" ? "C:/npm/bun.cmd" : `C:/bin/${n}.exe`) });
+    expect(await statuses(cmd)).toContain("missing bun on PATH is C:/npm/bun.cmd, a wrapper herdr cannot start; install bun.exe with `winget install Oven-sh.Bun`");
+    expect(await cmdDoctor([], cmd)).toBe(1);
+    expect((await statuses(deps({ platform: "linux", which: (n) => (n === "bun" ? "/usr/bin/bun" : `/bin/${n}`) }))).some((l) => l.startsWith("missing"))).toBe(false);
   });
 
   test("each missing tool is named with why it is needed", async () => {

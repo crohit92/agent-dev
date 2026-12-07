@@ -1,0 +1,6 @@
+{
+  "name": "agent-dev",
+  "version": "0.1.0",
+  "description": "agent-dev dashboard: runs work on a timer and answers decisions, with no model turns.",
+  "types": "./types/index.d.ts"
+}
