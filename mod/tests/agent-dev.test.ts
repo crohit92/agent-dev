@@ -89,7 +89,7 @@ function world(on: On, opts: World = {}) {
   on('session.root', () => ({ value: ROOT }))
   const stats: { path: string; resolve: boolean }[] = []
   on('fs.stat', ($, e, next) => {
-    if (e.path === TABLE) {
+    if (/[\\/]slots\.json$/.test(e.path)) {   // a C:\ path is relative off Windows, so the engine prefixes the mod's folder
       tableStats += 1
       return { value: { kind: 'file' as const, size: 0, mtimeMs: state.mtime, isLink: false, realPath: TABLE } }
     }

@@ -2,7 +2,7 @@
 // Windows shim bypassed.
 
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CommandFailed, launcher, run, runJson, runOk, RunError, type Runner } from "../src/util/run.ts";
@@ -30,7 +30,7 @@ describe("run", () => {
   test("runs in the given folder", async () => {
     const dir = mkdtempSync(join(tmpdir(), "agent-dev-run-"));
     const res = await run([bun, "-e", "console.log(process.cwd())"], { cwd: dir });
-    expect(res.stdout.trim().toLowerCase()).toBe(dir.toLowerCase());
+    expect(res.stdout.trim().toLowerCase()).toBe(realpathSync.native(dir).toLowerCase());
   });
 });
 
