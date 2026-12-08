@@ -3,7 +3,7 @@
 // fails OPEN (an agent-dev bug must never wedge a worker).
 
 import { beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cmdHook, findSlot, HANDLERS, type HookDeps, type SlotDoc } from "../src/hooks/index.ts";
@@ -97,7 +97,7 @@ describe("finding the slot", () => {
   test("walks up to the slot file", () => {
     const found = findSlot(join(wt, "src"))!;
     expect(found.doc.jobId).toBe("1001");
-    expect(fwd(found.wt).toLowerCase()).toBe(fwd(wt).toLowerCase());
+    expect(fwd(found.wt).toLowerCase()).toBe(fwd(realpathSync.native(wt)).toLowerCase());
   });
 
   test("the slot's folders are exported for the commands a hook runs", async () => {
@@ -231,6 +231,16 @@ describe("PreToolUse", () => {
     }
     expect((await hook("PreToolUse", payload({ tool_name: "Write", tool_input: { file_path: join(wt, "src", "a.py") } }))).out).toBeNull();
     expect((await hook("PreToolUse", payload({ tool_name: "Write", tool_input: { file_path: "a.py" } }))).out).toBeNull();
+  });
+
+  test("a new file through a linked folder that leads out of the worktree is denied", async () => {
+    const outside = join(tmp, "elsewhere");
+    mkdirSync(outside);
+    symlinkSync(outside, join(wt, "src", "out"), "junction");
+    const write = (file_path: string) => hook("PreToolUse", payload({ tool_name: "Write", tool_input: { file_path } }));
+    expect(decision((await write(join(wt, "src", "out", "new.txt"))).out)).toBe("deny");
+    expect(decision((await write(join(wt, "src", "out", "deeper", "new.txt"))).out)).toBe("deny");
+    expect((await write(join(wt, "src", "deeper", "new.txt"))).out).toBeNull();
   });
 
   test("EnterWorktree is denied", async () => {
