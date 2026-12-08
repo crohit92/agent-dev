@@ -1,6 +1,7 @@
 # user.toml: YOUR agent-dev settings. It lives in the folder printed by
 #   herdr plugin config-dir agent-dev
-# Copy this file there and replace the example repo with yours.
+# Installing the plugin writes it there; `/agent-dev init` in each project
+# replaces the example repo below with that project. No need to edit it by hand.
 #
 # This file is personal. Team policy (work item types and states, how the next
 # item is chosen, gates, review criteria, merging) lives in each project's

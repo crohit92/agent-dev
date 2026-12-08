@@ -7,11 +7,10 @@
 # may not be set here. A key set in the wrong file stops agent-dev with an
 # error naming the key.
 #
-# Once the states and fields below match the board, run agent-dev check-board:
-#   bun src/cli.ts check-board --repo <id>      (from agent-dev's folder)
-# It asks the board, without changing anything,
-# whether a claim and a close would be accepted, and names any field the
-# board still wants.
+# Change [gates] and [[types]] to match the project and its board (the README
+# lists what each block needs), then run `/agent-dev check-board`. It asks the
+# board, without changing anything, whether a claim and a close would be
+# accepted, and names any field the board still wants.
 #
 # Keep every top-level key above the first [table]: TOML puts a key written
 # below a table header inside that table.
