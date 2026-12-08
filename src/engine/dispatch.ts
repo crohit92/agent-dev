@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSyn
 import { isAbsolute, join } from "node:path";
 import { ClaimLost, type ClaimToken, type Job } from "../boards/types.ts";
 import type { RepoConfig, Source } from "../config/schema.ts";
-import { REVIEW_MARKER } from "../prs/types.ts";
+import { REVIEW_MARKER, type ReviewThread } from "../prs/types.ts";
 import { ISSUE, JOB_DIR, REVIEW, type Slot } from "../state/slots.ts";
 import type { Env } from "./env.ts";
 
@@ -166,8 +166,20 @@ export const DATA_NOT_INSTRUCTIONS =
 
 type BriefSlot = Pick<Slot, "kind" | "worktree" | "pr" | "uxPort" | "mockPort">;
 
+/** My earlier comments on a PR, so a new review never repeats one. */
+function earlierBlock(earlier: ReviewThread[]): string {
+  if (!earlier.length) return "\nYou have not commented on this PR before.\n";
+  const lines = earlier.map((t) => `- ${t.path}${t.line ? `:${t.line}` : ""}: ${t.body.split(/\s+/).join(" ").slice(0, 200)} (${t.resolved ? "resolved" : "open"})`);
+  return (
+    `\nYour earlier comments on this PR:\n${lines.join("\n")}\n` +
+    "Never post a comment that repeats one of these. A resolved one was settled by a fix or a reply; " +
+    "raise it again only when the new code brings the problem back, and say what changed.\n"
+  );
+}
+
 /** Judgment only: every mechanical rule is a hook. */
-export function composeBrief(_env: Env, repo: RepoConfig, job: Job, slot: BriefSlot, skill: string, ref: string, verdict: string): string {
+
+export function composeBrief(_env: Env, repo: RepoConfig, job: Job, slot: BriefSlot, skill: string, ref: string, verdict: string, earlier: ReviewThread[] = []): string {
   const base = repo.base_branch;
   const gates = Object.entries(repo.gates).sort(([a], [b]) => a.localeCompare(b));
   const gateBlock = gates.length
@@ -180,6 +192,7 @@ export function composeBrief(_env: Env, repo: RepoConfig, job: Job, slot: BriefS
     if (repo.criteria) {
       extra += `\nRead the review criteria at ${fwd(slot.worktree)}/${repo.criteria}: your worktree is a detached snapshot of origin/${base}, so the file is there, not on the PR's branch.\n`;
     }
+    extra += earlierBlock(earlier);
     extra += `\n${verdict}\nStart the review body with this line, exactly, so agent-dev never counts your review as the person a merge needs:\n${REVIEW_MARKER}\n`;
   } else {
     extra +=
@@ -220,7 +233,7 @@ another job.
 }
 
 /** Writes `.agent-dev/{slot.json,brief.md,outcome.json}`. The outcome always starts as working. */
-export async function writeSlotDir(env: Env, repo: RepoConfig, job: Job, slot: Slot, worktree: string, ref: string, verdict: string): Promise<string> {
+export async function writeSlotDir(env: Env, repo: RepoConfig, job: Job, slot: Slot, worktree: string, ref: string, verdict: string, earlier: ReviewThread[] = []): Promise<string> {
   await ensureExclude(env, repo.path);
   const dir = join(worktree, JOB_DIR);
   mkdirSync(dir, { recursive: true });
@@ -248,7 +261,7 @@ export async function writeSlotDir(env: Env, repo: RepoConfig, job: Job, slot: S
     itemRef: ref,
   };
   writeFileSync(join(dir, "slot.json"), JSON.stringify(doc, null, 1));
-  writeFileSync(join(dir, "brief.md"), composeBrief(env, repo, job, slot, skill, ref, verdict));
+  writeFileSync(join(dir, "brief.md"), composeBrief(env, repo, job, slot, skill, ref, verdict, earlier));
   const outcome: Record<string, unknown> = { status: "working" };
   if (slot.pr) {
     // A resumed PR: the Stop hook sees a push past this head.
@@ -284,6 +297,17 @@ export async function dispatchOne(env: Env, repo: RepoConfig, job: Job, kind: Ki
   if (where === null) throw new DispatchError(`repo '${repo.id}' has no herdr workspace for new workers: run \`/agent-dev start\` in its checkout`);
   const table = env.state.table();
   const ref = itemRefFor(env, kind, job.origin, job.id);
+  // A reviewer sees its own earlier comments, so it never repeats one. No read, no review this run.
+  let earlier: ReviewThread[] = [];
+  if (kind === REVIEW && repo.review) {
+    try {
+      const me = (await env.prs.viewer()).toLowerCase();
+      earlier = (await env.prs.threads(repo.review.repo, Number(job.id), { includeResolved: true })).filter((t) => t.author.toLowerCase() === me);
+    } catch (err) {
+      env.log(`skip review ${ref}: could not read its review threads: ${(err as Error).message}`);
+      return null;
+    }
+  }
   const slot = await table.claim({
     repo: repo.id,
     jobId: job.id,
@@ -342,7 +366,7 @@ export async function dispatchOne(env: Env, repo: RepoConfig, job: Job, kind: Ki
     }
 
     const verdict = kind === REVIEW ? await verdictStep(env, job) : "";
-    await writeSlotDir(env, repo, job, slot, worktree, ref, verdict);
+    await writeSlotDir(env, repo, job, slot, worktree, ref, verdict, earlier);
     try {
       await env.term.renamePane(pane, `${ref} ${job.title}`);
     } catch (err) {

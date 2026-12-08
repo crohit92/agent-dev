@@ -16,6 +16,7 @@ export interface ReviewThread {
   line: number | null;
   author: string;
   body: string;
+  resolved?: boolean;
 }
 
 export interface PrReview {
@@ -39,11 +40,15 @@ export interface PrHost {
   openPrs(repo: string): Promise<PrRow[]>;
   prForBranch(repo: string, branch: string): Promise<number | null>;
   view(repo: string, pr: number): Promise<Record<string, unknown>>;
-  /** Unresolved review threads, Copilot's included. */
-  threads(repo: string, pr: number): Promise<ReviewThread[]>;
+  /** Every page of the PR's review threads, Copilot's included: the unresolved ones, or all of them. */
+  threads(repo: string, pr: number, opts?: { includeResolved?: boolean }): Promise<ReviewThread[]>;
   merge(repo: string, pr: number, flags: string[]): Promise<void>;
   /** Asks Copilot to review the PR's head again. */
   requestCopilot(repo: string, pr: number): Promise<void>;
-  /** Others' open PRs that have no review from the signed-in account on their head commit. */
+  /**
+   * Others' open PRs that have no review from the signed-in account on their
+   * head commit, and none of its own earlier review threads still unresolved:
+   * a reviewer whose last comments are still open would only repeat them.
+   */
   reviewQueue(review: Review, repoId: string): Promise<Job[]>;
 }

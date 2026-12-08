@@ -11,7 +11,9 @@ const VIEWER = { data: { viewer: { login: "me-user" } } };
 const REVIEW = { kind: "github" as const, repo: "o/r" };
 
 function gh() {
-  return new FakeRunner().json("viewer { login }", VIEWER);
+  return new FakeRunner()
+    .json("viewer { login }", VIEWER)
+    .json("reviewThreads", { data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } } } });
 }
 
 describe("viewer", () => {
@@ -71,14 +73,25 @@ describe("view and threads", () => {
     });
     const threads = await new GitHubPrs(f.runner).threads("o/r", 9);
     expect(threads).toEqual([
-      { id: "T1", path: "src/a.ts", line: 12, author: "copilot-pull-request-reviewer", body: "null check" },
-      { id: "T3", path: "src/c.ts", line: 40, author: "?", body: "" },
+      { id: "T1", path: "src/a.ts", line: 12, author: "copilot-pull-request-reviewer", body: "null check", resolved: false },
+      { id: "T3", path: "src/c.ts", line: 40, author: "?", body: "", resolved: false },
     ]);
+    const all = await new GitHubPrs(f.runner).threads("o/r", 9, { includeResolved: true });
+    expect(all.map((t) => [t.id, t.resolved])).toEqual([["T1", false], ["T2", true], ["T3", false]]);
     const argv = f.calls[0]!.argv;
     expect(argv).toContain("owner=o");
     expect(argv).toContain("name=r");
     expect(argv).toContain("number=9");
     expect(argv[argv.indexOf("number=9") - 1]).toBe("-F"); // typed as an Int
+  });
+
+  test("every page of threads is read, so an open thread past the first 100 still blocks the merge", async () => {
+    const page = (ids: string[], next: string | null) => ({
+      data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: next !== null, endCursor: next }, nodes: ids.map((id) => ({ id, isResolved: false, path: "a", line: 1, comments: { nodes: [] } })) } } } },
+    });
+    const f = new FakeRunner().on("reviewThreads", (argv) => ({ stdout: JSON.stringify(argv.includes("cursor=c1") ? page(["T101"], null) : page(["T1"], "c1")) }));
+    expect((await new GitHubPrs(f.runner).threads("o/r", 9)).map((t) => t.id)).toEqual(["T1", "T101"]);
+    expect(f.calls.length).toBe(2);
   });
 
   test("a repo that is not owner/name is a SourceError", async () => {
@@ -145,6 +158,22 @@ describe("reviewQueue", () => {
     const jobs = await new GitHubPrs(f.runner).reviewQueue(REVIEW, "r");
     expect(jobs.map((j) => j.id)).toEqual(["1", "3"]);
     expect(jobs[0]).toMatchObject({ kind: "pr", repo: "r", title: "PR 1", author: "alice", branch: "b1", state: "OPEN", url: "https://github.com/o/r/pull/1", origin: REVIEW });
+  });
+
+  test("a PR where my earlier comments are still open is not reviewed again until they are resolved", async () => {
+    const threads = (pr: number) => {
+      const open = pr === 1 ? [{ id: "T1", isResolved: false, author: "me-user" }] : pr === 2 ? [{ id: "T2", isResolved: true, author: "me-user" }, { id: "T3", isResolved: false, author: "alice" }] : [];
+      return {
+        data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: open.map((t) => ({ id: t.id, isResolved: t.isResolved, path: "a", line: 1, comments: { nodes: [{ author: { login: t.author }, body: "x" }] } })) } } } },
+      };
+    };
+    const f = gh()
+      .json("pr list", [row(1, "alice"), row(2, "alice"), row(3, "alice"), row(4, "me-user")])
+      .on("reviewThreads", (argv) => ({ stdout: JSON.stringify(threads(Number(argv.find((a) => a.startsWith("number="))!.slice(7)))) }));
+    const jobs = await new GitHubPrs(f.runner).reviewQueue(REVIEW, "r");
+    expect(jobs.map((j) => j.id)).toEqual(["2", "3"]);
+    const asked = f.calls.filter((c) => c.argv.join(" ").includes("reviewThreads")).map((c) => c.argv.find((a) => a.startsWith("number=")));
+    expect(asked).toEqual(["number=1", "number=2", "number=3"]); // never for my own PR
   });
 
   test("a malformed row is a SourceError", async () => {

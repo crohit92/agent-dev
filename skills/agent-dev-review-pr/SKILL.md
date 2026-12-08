@@ -25,7 +25,13 @@ not get to supply the standard it is judged by.
    would satisfy it. Say approve only when nothing blocking remains. Your
    review never counts as the person a merge needs; the marker is how
    agent-dev knows.
-4. Stop. A hook finds your review on the PR's head commit and writes `done`
+4. Your brief lists the comments you made on this PR before, each with
+   whether it is resolved. agent-dev starts a review only once all of them
+   are resolved, so each one has been fixed or answered. Never post a comment
+   that repeats one of your earlier comments: a resolved one was settled by
+   the author's fix or reply. Raise a point again only when the new code
+   brings the problem back, and then say what changed.
+5. Stop. A hook finds your review on the PR's head commit and writes `done`
    to `.agent-dev/outcome.json` for you.
 
 Never call `AskUserQuestion`. Never push to the PR branch. Never merge.

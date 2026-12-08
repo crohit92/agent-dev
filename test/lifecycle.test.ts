@@ -280,6 +280,20 @@ describe("autoMerge", () => {
     expect(h.prs.named("merge")).toEqual([]);
   });
 
+  test("never merges while any review thread is open, whoever opened it, even when everything else passes", async () => {
+    const h = await ready();
+    h.prs.open = [{ number: 5, author: { login: "me-user" }, headRefOid: "h1" }];
+    h.prs.views.set(5, prView("mergeable"));
+    for (const author of ["copilot-pull-request-reviewer", "kamal", "me-user"]) {
+      h.prs.threadsOf.set(5, [{ id: "T1", path: "a.ts", line: 1, author, body: "x", resolved: false }]);
+      const [merged] = await autoMerge(h.env, [h.repo]);
+      expect(merged.size).toBe(0);
+    }
+    h.prs.threadsOf.set(5, [{ id: "T1", path: "a.ts", line: 1, author: "kamal", body: "x", resolved: true }]);
+    expect((await autoMerge(h.env, [h.repo]))[0].size).toBe(1);
+    expect(h.prs.named("merge").length).toBe(1);
+  });
+
   test("a person's PR never merges, even with a listed login; a listed bot needs my review on the head", async () => {
     const h = await ready();
     h.repo.auto_merge_authors = ["Alice", "app/dependabot"];

@@ -57,6 +57,12 @@ describe("skills", () => {
     expect(t).not.toContain('"status": "done"');
   });
 
+  test("the review skill never repeats an earlier comment of its own", () => {
+    const t = read("agent-dev-review-pr").split(/\s+/).join(" ");
+    expect(t).toContain("Never post a comment that repeats one of your earlier comments");
+    expect(t).toContain("starts a review only once all of them are resolved");
+  });
+
   test("no skill mentions herdr-swarm's files", () => {
     for (const name of readdirSync(SKILLS)) {
       expect(read(name)).not.toContain(".swarm/");

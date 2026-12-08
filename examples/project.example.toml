@@ -21,8 +21,8 @@ branch         = "issue-{id}-{slug}"
 # A board that needs more fields set on a state change uses the project's own
 # command instead of a bare state change. {id} = the item, {pr} = its PR.
 # The claim command exits 3 when someone else claimed the item first.
-# claim_command = ["python", "scripts/claim.py", "{id}"]
-# close_command = ["python", "scripts/close.py", "{id}", "{pr}"]
+# claim_command = ["bun", "scripts/claim.ts", "{id}"]
+# close_command = ["bun", "scripts/close.ts", "{id}", "{pr}"]
 
 [gates]                     # checks a worker must pass before it opens a PR
 lint  = "npm run lint"

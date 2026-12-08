@@ -154,9 +154,10 @@ export class FakePrs implements PrHost {
     if (!v) throw new Error(`no view for PR ${pr}`);
     return v;
   }
-  async threads(_r: string, pr: number) {
-    this.hit("threads", pr);
-    return this.threadsOf.get(pr) ?? [];
+  async threads(_r: string, pr: number, opts?: { includeResolved?: boolean }) {
+    this.hit("threads", pr, ...(opts ? [opts] : []));
+    const all = this.threadsOf.get(pr) ?? [];
+    return opts?.includeResolved ? all : all.filter((t) => !t.resolved);
   }
   async merge(_r: string, pr: number, flags: string[]) {
     this.hit("merge", pr, flags);

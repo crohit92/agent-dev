@@ -30,10 +30,11 @@ const PR_LIST_FIELDS = "number,title,author,isDraft,reviewDecision,mergeable,hea
 const SCOPE_HINT = "gh needs more scopes: run gh auth refresh -s project";
 
 const THREADS_QUERY = `
-query($owner: String!, $name: String!, $number: Int!) {
+query($owner: String!, $name: String!, $number: Int!, $cursor: String) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
-      reviewThreads(first: 100) {
+      reviewThreads(first: 100, after: $cursor) {
+        pageInfo { hasNextPage endCursor }
         nodes { id isResolved path line originalLine comments(first: 1) { nodes { author { login } body } } }
       }
     }
@@ -115,24 +116,38 @@ export class GitHubPrs implements PrHost {
     return doc;
   }
 
-  async threads(repo: string, pr: number): Promise<ReviewThread[]> {
+  async threads(repo: string, pr: number, opts: { includeResolved?: boolean } = {}): Promise<ReviewThread[]> {
     const [owner, name] = split(repo);
-    const data = await this.graphql(THREADS_QUERY, { owner, name, number: pr });
-    const nodes = get(data, "repository", "pullRequest", "reviewThreads", "nodes");
-    return (Array.isArray(nodes) ? nodes.filter(isObj) : [])
-      .filter((n) => !n.isResolved)
-      .map((n) => {
+    const out: ReviewThread[] = [];
+    const seen = new Set<string>();
+    let cursor: string | null = null;
+    // Every page: one open thread past the first hundred must still block the merge.
+    for (let page = 0; page < 50; page++) {
+      const data = await this.graphql(THREADS_QUERY, { owner, name, number: pr, ...(cursor ? { cursor } : {}) });
+      const nodes = get(data, "repository", "pullRequest", "reviewThreads", "nodes");
+      for (const n of Array.isArray(nodes) ? nodes.filter(isObj) : []) {
+        const resolved = n.isResolved === true;
+        if (resolved && !opts.includeResolved) continue;
         const first = get(n, "comments", "nodes");
         const c = Array.isArray(first) && isObj(first[0]) ? first[0] : {};
         const line = n.line ?? n.originalLine; // an outdated thread keeps only its original line
-        return {
+        out.push({
           id: String(n.id ?? ""),
           path: String(n.path ?? ""),
           line: typeof line === "number" ? line : null,
           author: String(get(c, "author", "login") ?? "?"),
           body: String(c.body ?? ""),
-        };
-      });
+          resolved,
+        });
+      }
+      const info = get(data, "repository", "pullRequest", "reviewThreads", "pageInfo");
+      if (!isObj(info) || info.hasNextPage !== true) return out;
+      const next = info.endCursor;
+      if (typeof next !== "string" || !next || seen.has(next)) throw new SourceError(`PR ${pr}: review thread pages do not advance`);
+      seen.add(next);
+      cursor = next;
+    }
+    throw new SourceError(`PR ${pr}: more than 5,000 review threads`);
   }
 
   async openPrs(repo: string): Promise<PrRow[]> {
@@ -170,6 +185,9 @@ export class GitHubPrs implements PrHost {
       if (head && reviews.some((r) => mine(r) && r.commit?.oid === head)) continue; // reviewed at this head
       const author = String(get(row, "author", "login") ?? "");
       if (author.toLowerCase() === me) continue; // my own: someone else reviews it
+      // My earlier comments still open: the author has not answered them, and a new review would repeat them.
+      const mineOpen = (await this.threads(review.repo, row.number)).filter((t) => t.author.toLowerCase() === me);
+      if (mineOpen.length) continue;
       jobs.push(
         emptyJob({
           id: String(row.number),

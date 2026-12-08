@@ -179,6 +179,16 @@ describe("the brief", () => {
     expect(text).toContain(REVIEW_MARKER);
   });
 
+  test("a review brief lists my earlier comments on the PR and says never to raise one again", async () => {
+    const h = await harness();
+    const slot = { kind: "review", worktree: "C:/wt/x", pr: null, uxPort: 1, mockPort: 2 } as never;
+    const earlier = [{ id: "T1", path: "src/a.ts", line: 3, author: "me-user", body: "add a null check", resolved: true }];
+    const text = composeBrief(h.env, h.repo, job("77"), slot, "S", "#77", "VERDICT", earlier);
+    expect(text).toContain("- src/a.ts:3: add a null check (resolved)");
+    expect(text).toContain("Never post a comment that repeats one of these");
+    expect(composeBrief(h.env, h.repo, job("77"), slot, "S", "#77", "VERDICT", [])).toContain("You have not commented on this PR before.");
+  });
+
   test("says the merge waits for Copilot and a person", async () => {
     expect((await brief()).text).toContain("Copilot");
   });
@@ -328,6 +338,26 @@ describe("dispatchOne", () => {
     const h = await ready();
     h.term.fail.renamePane = new Error("rename broke");
     expect(await go(h)).not.toBeNull();
+  });
+
+  test("a review reads my earlier threads first; if it cannot, the review waits for a later run", async () => {
+    const h = await ready();
+    h.prs.threadsOf.set(77, [
+      { id: "T1", path: "a.ts", line: 1, author: "me-user", body: "mine", resolved: true },
+      { id: "T2", path: "b.ts", line: 2, author: "alice", body: "theirs", resolved: false },
+    ]);
+    const review = job("77", { kind: "pr", author: "alice", origin: { kind: "github", repo: "o/r" } });
+    const slot = await go(h, review, "review");
+    const brief = readFileSync(join(slot!.worktree, ".agent-dev", "brief.md"), "utf8");
+    expect(brief).toContain("a.ts:1: mine");
+    expect(brief).not.toContain("theirs");
+    expect(h.prs.named("threads")[0]).toEqual(["threads", 77, { includeResolved: true }]);
+
+    const h2 = await ready();
+    h2.prs.fail.threads = new Error("gh down");
+    expect(await go(h2, review, "review")).toBeNull();
+    expect(await h2.env.state.table().load()).toEqual([]);
+    expect(h2.env.errors.join(" ")).toContain("could not read its review threads");
   });
 
   test("a review claims nothing on the board and gets a detached tree", async () => {
