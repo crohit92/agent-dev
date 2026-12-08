@@ -50,6 +50,13 @@ describe("init", () => {
     }
   });
 
+  test("--pick-agent takes no value, anywhere in the flags", () => {
+    const base = ["--path", "C:/r", "--ado-org", "https://dev.azure.com/o", "--ado-project", "P"];
+    expect(parseInitArgs([...base, "--pick-agent"])).toMatchObject({ "pick-agent": "true", "ado-project": "P" });
+    expect(parseInitArgs(["--pick-agent", ...base])).toMatchObject({ "pick-agent": "true", path: "C:/r" });
+    expect(parseInitArgs(base)["pick-agent"]).toBeUndefined();
+  });
+
   test("reads OWNER/REPO from any github.com remote form", () => {
     expect(githubRepo("https://github.com/AIZ-GL/GSSP-CL-fusion.git")).toBe("AIZ-GL/GSSP-CL-fusion");
     expect(githubRepo("git@github.com:o/r.git")).toBe("o/r");
@@ -132,6 +139,42 @@ describe("init", () => {
     writeFileSync(cfg, '[[repo]]\nid = "my-repo"\npath = "C:/elsewhere"\n');
     await expect(initRepo(opts(repo), cfg, () => {})).rejects.toThrow("pass --id");
     expect(existsSync(join(repo, ".agent-dev.toml"))).toBe(false);
+  });
+
+  test("--pick-agent switches the promoting agent on for the new repo; the result loads", async () => {
+    const { repo, cfg } = await checkout();
+    const lines: string[] = [];
+    expect(await initRepo(opts(repo, { "pick-agent": "true" }), cfg, (l) => void lines.push(l))).toBe(0);
+    const text = readFileSync(cfg, "utf8");
+    expect(text).toContain("[repo.pick]");
+    const repos = parse(Bun.TOML.parse(text) as never, cfg);
+    expect(repos[0]!.pick.agent).toBe(true);
+    expect(lines.join("\n")).toContain("promoting agent on");
+  });
+
+  test("without --pick-agent the promoting agent stays off", async () => {
+    const { repo, cfg } = await checkout();
+    await initRepo(opts(repo), cfg, () => {});
+    const text = readFileSync(cfg, "utf8");
+    expect(text).not.toContain("[repo.pick]");
+    expect(parse(Bun.TOML.parse(text) as never, cfg)[0]!.pick.agent).toBe(false);
+  });
+
+  test("--pick-agent never changes a repo already listed, and says how to switch it on", async () => {
+    const { repo, cfg } = await checkout();
+    await initRepo(opts(repo), cfg, () => {});
+    const before = readFileSync(cfg, "utf8");
+    const lines: string[] = [];
+    expect(await initRepo(opts(repo, { "pick-agent": "true" }), cfg, (l) => void lines.push(l))).toBe(0);
+    expect(readFileSync(cfg, "utf8")).toBe(before);
+    expect(lines.join("\n")).toContain("skipped  --pick-agent");
+  });
+
+  test("--pick-agent with a project file that has no ready_tag is refused, and nothing is written", async () => {
+    const { repo, cfg } = await checkout();
+    writeFileSync(join(repo, ".agent-dev.toml"), readFileSync(join(ROOT, "examples", "project.example.toml"), "utf8").replace(/^ready_tag .*$/m, ""));
+    await expect(initRepo(opts(repo, { "pick-agent": "true" }), cfg, () => {})).rejects.toThrow("pick.ready_tag");
+    expect(existsSync(cfg)).toBe(false);
   });
 
   test("a remote that is not on GitHub needs --github", async () => {

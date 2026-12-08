@@ -63,18 +63,26 @@ export class InitError extends Error {
   override name = "InitError";
 }
 
-const USAGE = "usage: agent-dev init --path DIR --ado-org URL --ado-project NAME [--ado-tag TAG] [--id ID] [--github OWNER/REPO]";
+const USAGE = "usage: agent-dev init --path DIR --ado-org URL --ado-project NAME [--ado-tag TAG] [--id ID] [--github OWNER/REPO] [--pick-agent]";
 const FLAGS = new Set(["--path", "--id", "--github", "--ado-org", "--ado-project", "--ado-tag"]);
+const SWITCHES = new Set(["--pick-agent"]);
 const OWNER_REPO = /^[\w.-]+\/[\w.-]+$/;
 const GITHUB_REMOTE = /^(?:https?:\/\/(?:[^@/]+@)?|ssh:\/\/git@|git@)(?:www\.)?github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/i;
 
 export function parseInitArgs(argv: string[]): Record<string, string> {
-  if (argv.length % 2) throw new InitError(USAGE);
   const opts: Record<string, string> = {};
-  for (let i = 0; i < argv.length; i += 2) {
-    const [flag, value] = [argv[i]!, argv[i + 1]!];
-    if (!FLAGS.has(flag) || !value.trim()) throw new InitError(USAGE);
+  let i = 0;
+  while (i < argv.length) {
+    const flag = argv[i]!;
+    if (SWITCHES.has(flag)) {
+      opts[flag.slice(2)] = "true";
+      i += 1;
+      continue;
+    }
+    const value = argv[i + 1];
+    if (!FLAGS.has(flag) || value === undefined || !value.trim()) throw new InitError(USAGE);
     opts[flag.slice(2)] = value;
+    i += 2;
   }
   if (!opts.path || !opts["ado-org"] || !opts["ado-project"]) throw new InitError(USAGE);
   if (opts.github && !OWNER_REPO.test(opts.github)) throw new InitError(`--github takes OWNER/REPO, not '${opts.github}'`);
@@ -181,6 +189,7 @@ export async function initRepo(opts: Record<string, string>, userPath: string, s
     '  kind = "github"',
     `  repo = ${tomlStr(gh)}`,
     "",
+    ...(opts["pick-agent"] ? ["  [repo.pick]", "  agent = true", ""] : []),
   ].join("\n");
 
   // The project file: the team's when there is one; never written when origin has one (pull it instead).
@@ -229,7 +238,10 @@ export async function initRepo(opts: Record<string, string>, userPath: string, s
     }
   }
   for (const line of await projectFiles(root, starter)) say(line);
-  say(have ? `ok       ${userPath}: repo '${String(have.id)}' is this checkout (edit it there to change it)` : `added    repo '${id}' to ${userPath}: board ado ${opts["ado-project"]}${opts["ado-tag"] ? ` tag ${opts["ado-tag"]}` : ""}, review github ${gh}`);
+  say(have ? `ok       ${userPath}: repo '${String(have.id)}' is this checkout (edit it there to change it)` : `added    repo '${id}' to ${userPath}: board ado ${opts["ado-project"]}${opts["ado-tag"] ? ` tag ${opts["ado-tag"]}` : ""}, review github ${gh}${opts["pick-agent"] ? ", promoting agent on" : ""}`);
+  if (have && opts["pick-agent"] && (have.pick as Record<string, unknown> | undefined)?.agent !== true) {
+    say(`skipped  --pick-agent: init never changes a repo already listed; set agent = true under [repo.pick] for '${String(have.id)}' in ${userPath}`);
+  }
   say(projectLine);
   say(`next     run \`/agent-dev start\` in a Claude Code session in ${root}; the repo's workers open in that session's herdr workspace`);
   return code;
