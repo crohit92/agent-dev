@@ -32,9 +32,12 @@ describe("main", () => {
 describe("the herdr manifest", () => {
   test("every action and event runs a command the cli has", async () => {
     const { COMMANDS } = await import("../src/cli.ts");
-    const doc = Bun.TOML.parse(await Bun.file(`${import.meta.dir}/../herdr-plugin.toml`).text()) as { id: string; actions: Array<{ command: string[] }>; events: Array<{ command: string[] }> };
+    type Cmd = Array<{ command: string[] }>;
+    const doc = Bun.TOML.parse(await Bun.file(`${import.meta.dir}/../herdr-plugin.toml`).text()) as { id: string; build: Cmd; startup: Cmd; actions: Cmd; events: Cmd };
     expect(doc.id).toBe("agent-dev");
-    for (const a of [...doc.actions, ...doc.events]) {
+    expect(doc.build.map((b) => b.command)).toEqual([["bun", "install", "--production"]]);
+    expect(doc.startup.map((s) => s.command)).toEqual([["bun", "src/cli.ts", "setup"]]);
+    for (const a of [...doc.startup, ...doc.actions, ...doc.events]) {
       expect(a.command.slice(0, 2)).toEqual(["bun", "src/cli.ts"]);
       expect(Object.keys(COMMANDS)).toContain(a.command[2]!);
     }
