@@ -33,12 +33,29 @@ describe("setup", () => {
     expect(lstatSync(join(home, "skills", "agent-dev")).isSymbolicLink()).toBe(false);
   });
 
-  test("writes harness.toml from the example only when there is none", () => {
+  test("moves the personal file from its old name, harness.toml, keeping its settings", () => {
     const cfg = tmp();
-    expect(writeUserConfig(join(cfg, "harness.toml"))).toContain("wrote");
     writeFileSync(join(cfg, "harness.toml"), "# mine\n");
-    expect(writeUserConfig(join(cfg, "harness.toml"))).toContain("ok");
-    expect(readFileSync(join(cfg, "harness.toml"), "utf8")).toBe("# mine\n");
+    expect(writeUserConfig(join(cfg, "user.toml"))).toContain("renamed");
+    expect(readFileSync(join(cfg, "user.toml"), "utf8")).toBe("# mine\n");
+    expect(existsSync(join(cfg, "harness.toml"))).toBe(false);
+  });
+
+  test("an existing user.toml wins; the old file is left alone", () => {
+    const cfg = tmp();
+    writeFileSync(join(cfg, "user.toml"), "# new\n");
+    writeFileSync(join(cfg, "harness.toml"), "# old\n");
+    expect(writeUserConfig(join(cfg, "user.toml"))).toContain("ok");
+    expect(readFileSync(join(cfg, "user.toml"), "utf8")).toBe("# new\n");
+    expect(existsSync(join(cfg, "harness.toml"))).toBe(true);
+  });
+
+  test("writes user.toml from the example only when there is none", () => {
+    const cfg = tmp();
+    expect(writeUserConfig(join(cfg, "user.toml"))).toContain("wrote");
+    writeFileSync(join(cfg, "user.toml"), "# mine\n");
+    expect(writeUserConfig(join(cfg, "user.toml"))).toContain("ok");
+    expect(readFileSync(join(cfg, "user.toml"), "utf8")).toBe("# mine\n");
   });
 });
 
@@ -70,11 +87,11 @@ describe("init", () => {
     mkdirSync(repo);
     await gitMust(repo, ["init", "-q", "-b", "main"]);
     await gitMust(repo, ["remote", "add", "origin", "https://github.com/o/my-repo.git"]);
-    return { t, repo, cfg: join(t, "cfg", "harness.toml") };
+    return { t, repo, cfg: join(t, "cfg", "user.toml") };
   }
   const opts = (repo: string, extra: Record<string, string> = {}) => ({ path: repo, "ado-org": "https://dev.azure.com/o", "ado-project": "P", "ado-tag": "mine", ...extra });
 
-  test("adds the repo to a fresh harness.toml and writes a starter project file; the result loads", async () => {
+  test("adds the repo to a fresh user.toml and writes a starter project file; the result loads", async () => {
     const { repo, cfg } = await checkout();
     const lines: string[] = [];
     expect(await initRepo(opts(repo), cfg, (l) => void lines.push(l))).toBe(0);

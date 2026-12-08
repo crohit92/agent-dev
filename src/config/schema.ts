@@ -2,7 +2,7 @@
 //
 // Two files, and every key belongs to exactly one of them:
 //
-//   personal  harness.toml in agent-dev's config folder: your repos, paths,
+//   personal  user.toml in agent-dev's config folder: your repos, paths,
 //             seats, ports, the board you read (with its tag), the review repo,
 //             and whether the promoting agent runs for you.
 //   project   .agent-dev.toml at the root of each target project, in git:

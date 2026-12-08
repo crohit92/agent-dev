@@ -79,11 +79,11 @@ function checkUserKeys(table: Table, allowed: Set<string>, where: string): void 
 function checkProjectKeys(table: Table, where: string): void {
   for (const key of Object.keys(table)) {
     if (USER_KEYS.has(key) && key !== "pick") {
-      throw new ConfigError(`${where} sets '${key}', which is personal; it belongs in your own harness.toml`);
+      throw new ConfigError(`${where} sets '${key}', which is personal; it belongs in your own user.toml`);
     }
     if (!PROJECT_KEYS.has(key)) throw new ConfigError(`${where}: unknown key '${key}'`);
   }
-  if ("pick" in table) checkPick(table.pick, PROJECT_PICK_KEYS, USER_PICK_KEYS, where, "your personal harness.toml");
+  if ("pick" in table) checkPick(table.pick, PROJECT_PICK_KEYS, USER_PICK_KEYS, where, "your personal user.toml");
 }
 
 /** Rules that span keys, or both files. Each failure names the key. */
@@ -217,7 +217,7 @@ export function repoAt(repos: RepoConfig[], p: string): RepoConfig {
   }
   if (!best) {
     const known = repos.map((r) => `${r.id} at ${r.path}`).join(", ");
-    throw new ConfigError(`${p} is in no repo in your harness.toml (${known}): run \`/agent-dev init\` in that checkout to add it`);
+    throw new ConfigError(`${p} is in no repo in your user.toml (${known}): run \`/agent-dev init\` in that checkout to add it`);
   }
   return best.repo;
 }

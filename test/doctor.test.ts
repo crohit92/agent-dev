@@ -13,7 +13,7 @@ function deps(over: Partial<DoctorDeps> = {}): DoctorDeps {
     which: (n) => `C:/bin/${n}.exe`,
     bunVersion: "1.4.5",
     wantBun: ">=1.3.0",
-    userPath: async () => "C:/cfg/harness.toml",
+    userPath: async () => "C:/cfg/user.toml",
     load: () => [repo()],
     exists: () => true,
     platform: "win32",
@@ -66,7 +66,7 @@ describe("doctor", () => {
   test("no config folder, no personal file, or a bad one fails", async () => {
     const noDir = deps({ userPath: async () => { throw new ConfigError("herdr could not name it"); } });
     expect((await statuses(noDir)).at(-1)).toContain("herdr could not name it");
-    expect((await statuses(deps({ exists: () => false }))).at(-1)).toContain("examples/harness.example.toml");
+    expect((await statuses(deps({ exists: () => false }))).at(-1)).toContain("examples/user.example.toml");
     const bad = deps({ load: () => { throw new ConfigError("'cap' must be an integer"); } });
     expect((await statuses(bad)).at(-1)).toBe("missing config: 'cap' must be an integer");
     for (const d of [noDir, bad]) expect(await cmdDoctor([], d)).toBe(1);

@@ -3,7 +3,7 @@
 # it, so everyone on the project gets the same rules.
 #
 # Personal settings (your paths, seats, ports, which board and tag you read,
-# whether the promoting agent runs for you) live in your own harness.toml and
+# whether the promoting agent runs for you) live in your own user.toml and
 # may not be set here. A key set in the wrong file stops agent-dev with an
 # error naming the key.
 #
@@ -32,7 +32,7 @@ lint  = "npm run lint"
 build = "npm run build"
 
 # How the promoting agent chooses the next item, when it is turned on in a
-# person's harness.toml. It moves ONE item from not_ready to ready, only when
+# person's user.toml. It moves ONE item from not_ready to ready, only when
 # a seat is free and nothing ready is waiting. The order:
 #   1. earliest release date (when release_date_first is true; no date goes last)
 #   2. lowest priority_field value (no value goes last)
@@ -40,7 +40,7 @@ build = "npm run build"
 #   4. lowest id
 # An item is a candidate only when it is in its type's not_ready stage, has the
 # ready_tag, has none of the hold_tags, is assigned as `assignee` says, carries
-# the board tag from harness.toml, and every predecessor is in its done stage.
+# the board tag from user.toml, and every predecessor is in its done stage.
 [pick]
 ready_tag          = "ready"                          # a person adds it when the item is detailed enough
 hold_tags          = ["blocked", "needs-decision"]    # any of these keeps an item out, ready or not

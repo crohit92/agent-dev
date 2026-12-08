@@ -6,7 +6,7 @@ import type { AgentDevBoard, AgentDevDecision, AgentDevRun, AgentDevSlot } from 
 const PANE = 'agent-dev'
 const VERBS = '[start|stop|decisions|pause [reason]|resume|seats [work N] [review N]|seats reset|init [flags]]'
 const MIN = 60 * 1000
-// harness.toml's default `loop_minutes`, for when `agent-dev start` cannot say.
+// user.toml's default `loop_minutes`, for when `agent-dev start` cannot say.
 const DEFAULT_MINUTES = 10
 const TICK = 500
 const loop = atom({ plugin: 'agent-dev', key: 'loop' } as const, false)
@@ -333,7 +333,7 @@ export const register: Register = on => {
       name: 'agent-dev',
       description: 'agent-dev: open the dashboard; start or stop running `work` every loop_minutes (default 10); '
         + 'pause or resume new claims for this repo; show or set its work and review seats (0 = off); '
-        + 'init: add this repo to harness.toml and write it a starter .agent-dev.toml; '
+        + 'init: add this repo to user.toml and write it a starter .agent-dev.toml; '
         + 'decisions: ask each pending decision in turn',
       argumentHint: VERBS,
     })

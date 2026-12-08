@@ -26,7 +26,7 @@ ${opts.user ?? ""}
 ${opts.pick ? `  [repo.pick]\n${opts.pick}` : ""}
 `;
   const project = (opts.project ?? "") + "\n" + FUSION;
-  return parse(Bun.TOML.parse(user) as Record<string, unknown>, "harness.toml", () =>
+  return parse(Bun.TOML.parse(user) as Record<string, unknown>, "user.toml", () =>
     Bun.TOML.parse(project) as Record<string, unknown>,
   )[0]!;
 }

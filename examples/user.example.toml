@@ -1,4 +1,4 @@
-# harness.toml: YOUR agent-dev settings. It lives in the folder printed by
+# user.toml: YOUR agent-dev settings. It lives in the folder printed by
 #   herdr plugin config-dir agent-dev
 # Copy this file there and replace the example repo with yours.
 #

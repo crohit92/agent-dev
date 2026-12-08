@@ -563,7 +563,7 @@ describe("commands", () => {
   test("seats: show, set, start filling at once on a raise, and reset", async () => {
     const h = await harness();
     expect(await cmdSeats(h.env, [h.repo], [])).toBe(0);
-    expect(out(h)).toContain("r: work 2 (harness.toml), review 1 (harness.toml)");
+    expect(out(h)).toContain("r: work 2 (user.toml), review 1 (user.toml)");
     expect(await cmdSeats(h.env, [h.repo], ["work", "3", "review", "0"])).toBe(0);
     expect(h.env.state.seats("r")).toEqual({ cap: 3, review_cap: 0 });
     expect(h.env.spawned).toEqual([["work", "--repo", "r"]]);
