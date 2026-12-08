@@ -1,7 +1,7 @@
 // The rules a machine can check, so they live here and not in skill prose.
 
 import { realpathSync } from "node:fs";
-import { isAbsolute, normalize, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, normalize, relative, resolve } from "node:path";
 import { tokens } from "./shlex.ts";
 
 // A git call: optional quotes or .exe, then global options (-c k=v, -C dir, --x[=v]) before the verb.
@@ -40,10 +40,16 @@ export function resolvePath(raw: string, cur: string): string {
   let p = raw;
   if (WIN) p = p.replace(/^\/([a-zA-Z])(?=\/|$)/, "$1:"); // Git Bash spells C:\ as /c/
   const full = resolve(cur, p);
-  try {
-    return realpathSync.native(full);
-  } catch {
-    return full;
+  // A file not written yet has no real path: resolve the nearest folder that exists, so
+  // its links (macOS /var -> /private/var, or a link out of the worktree) count too.
+  const rest: string[] = [];
+  for (let dir = full; ; dir = dirname(dir)) {
+    try {
+      return join(realpathSync.native(dir), ...rest);
+    } catch {
+      if (dirname(dir) === dir) return full;
+      rest.unshift(basename(dir));
+    }
   }
 }
 
