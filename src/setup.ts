@@ -167,7 +167,9 @@ export async function initRepo(opts: Record<string, string>, userPath: string, s
   const id = opts.id || slug(basename(root));
 
   const current = existsSync(userPath) ? readFileSync(userPath, "utf8") : null;
-  const fresh = current === null || !current.trim() || current === readFileSync(EXAMPLE_USER, "utf8");
+  // Comment lines are ignored, so a starter written from an older example still counts as untouched.
+  const settings = (text: string) => text.split(/\r?\n/).filter((l) => !/^\s*(#|$)/.test(l)).join("\n");
+  const fresh = current === null || !current.trim() || settings(current) === settings(readFileSync(EXAMPLE_USER, "utf8"));
   let doc: Record<string, unknown> = {};
   if (!fresh) {
     try {

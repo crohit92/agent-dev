@@ -106,6 +106,24 @@ describe("init", () => {
     expect(lines.join("\n")).toContain("/agent-dev start");
   });
 
+  test("a starter user.toml whose comments differ from today's example still has its example repo replaced", async () => {
+    const { repo, cfg, t } = await checkout();
+    mkdirSync(join(t, "cfg"), { recursive: true });
+    const older = readFileSync(join(ROOT, "examples", "user.example.toml"), "utf8").replace(/^# .*$/m, "# an older header\r");
+    writeFileSync(cfg, older);
+    expect(await initRepo(opts(repo), cfg, () => {})).toBe(0);
+    const repos = parse(Bun.TOML.parse(readFileSync(cfg, "utf8")) as never, cfg);
+    expect(repos.map((r) => r.id)).toEqual(["my-repo"]);
+  });
+
+  test("a user.toml with a changed setting is the person's: init adds to it", async () => {
+    const { repo, cfg, t } = await checkout();
+    mkdirSync(join(t, "cfg"), { recursive: true });
+    writeFileSync(cfg, readFileSync(join(ROOT, "examples", "user.example.toml"), "utf8").replace("cap          = 1", "cap          = 2"));
+    await expect(initRepo(opts(repo), cfg, () => {})).resolves.toBeDefined();
+    expect(readFileSync(cfg, "utf8")).toContain('id            = "example"');
+  });
+
   test("the starter project file names every section a project sets, and needs no script of the project's", async () => {
     const { repo, cfg } = await checkout();
     await initRepo(opts(repo), cfg, () => {});
