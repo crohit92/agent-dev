@@ -235,6 +235,59 @@ describe("types are a list", () => {
   });
 });
 
+describe("fields a stage fills or sets", () => {
+  const TYPE = `
+[[types]]
+name = "Product Backlog Item"
+ready = { state = "Committed" }
+
+  [types.claimed]
+  state = "In Progress"
+  [types.claimed.fill_if_empty]
+  "Microsoft.VSTS.Scheduling.Effort" = "1"
+
+  [types.done]
+  state = "Done"
+  [types.done.set]
+  "Custom.AI_Usage" = "Yes"
+  "Custom.AI_Lines_Generated_Dev" = "{dev_lines}"
+  "Custom.AI_Additional_Comments_Dev" = "Lines added by PR #{pr}"
+  [types.done.set_if_tests]
+  "Custom.AI_Lines_Generated_QA_Automation" = "{test_lines}"
+`;
+
+  test("claimed fills fields only when empty; done sets fields, and more when the PR added test lines", () => {
+    const [r] = loadWith(REPO, TYPE);
+    expect(r!.types[0]!.claimed.fill_if_empty).toEqual({ "Microsoft.VSTS.Scheduling.Effort": "1" });
+    expect(r!.types[0]!.done.set).toEqual({
+      "Custom.AI_Usage": "Yes",
+      "Custom.AI_Lines_Generated_Dev": "{dev_lines}",
+      "Custom.AI_Additional_Comments_Dev": "Lines added by PR #{pr}",
+    });
+    expect(r!.types[0]!.done.set_if_tests).toEqual({ "Custom.AI_Lines_Generated_QA_Automation": "{test_lines}" });
+  });
+
+  test("numbers and true/false are values too", () => {
+    const [r] = loadWith(REPO, TYPE.replace('"Custom.AI_Usage" = "Yes"', '"Custom.AI_Usage" = true\n  "Custom.Count" = 3'));
+    expect(r!.types[0]!.done.set).toMatchObject({ "Custom.AI_Usage": true, "Custom.Count": 3 });
+  });
+
+  test("an unknown placeholder fails, naming the field and the placeholder", () => {
+    fails(REPO, TYPE.replace("{dev_lines}", "{lines_added}"), "'types.0.done.set.Custom.AI_Lines_Generated_Dev'", "{lines_added}");
+  });
+
+  test("a field name that is not a reference name fails, naming it", () => {
+    fails(REPO, TYPE.replace('"Custom.AI_Usage"', '"AI Usage"'), "AI Usage");
+  });
+
+  test("how test lines are counted: a list of file patterns, none by default, project-owned", () => {
+    expect(loadWith(REPO)[0]!.close.test_files).toEqual([]);
+    expect(loadWith(REPO, '[close]\ntest_files = ["**/*.test.ts", "e2e/**"]')[0]!.close.test_files).toEqual(["**/*.test.ts", "e2e/**"]);
+    fails(REPO, '[close]\ntest_files = "x"', "'close.test_files'");
+    fails(`${REPO}[repo.close]\ntest_files = []`, "", "'close'", "project policy");
+  });
+});
+
 describe("loud failure", () => {
   test("a missing personal file names its path", () => {
     expect(() => load(join(tmp(), "nope.toml"))).toThrow(/config not found: .*nope\.toml/);

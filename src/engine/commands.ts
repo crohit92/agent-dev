@@ -8,6 +8,7 @@ import { selectRepos } from "../config/select.ts";
 import { userConfigPath } from "../dirs.ts";
 import { WorkBusy } from "../state/lock.ts";
 import { WORK_LOCK_WAIT_MS } from "../state/slots.ts";
+import { cmdCheckBoard } from "./check-board.ts";
 import { answer, collectDecisions } from "./decisions.ts";
 import { realEnv, type Env } from "./env.ts";
 import { cmdPause, cmdResume, cmdSeats, cmdStart, runWork, sweep, type WorkHooks } from "./lifecycle.ts";
@@ -194,6 +195,7 @@ export const ENGINE_COMMANDS: Record<string, Cmd> = {
   pause: scoped(cmdPause),
   resume: scoped(cmdResume),
   seats: scoped(cmdSeats),
+  "check-board": scoped(cmdCheckBoard),
   start: async (argv) => {
     const d = await realDeps();
     let picked;

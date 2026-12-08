@@ -33,6 +33,14 @@ export interface ClaimToken {
   how: "state" | "command";
 }
 
+/** What a close knows about the item's PR. `pr` is null for an item done with no PR. */
+export interface CloseInfo {
+  pr: number | null;
+  merged: boolean;
+  devLines: number;
+  testLines: number;
+}
+
 /** The board could not be read or written at all. Never confuse it with "nothing there". */
 export class SourceError extends RunError {
   override name = "SourceError";
@@ -55,11 +63,14 @@ export interface BoardSource {
   promote(repo: RepoConfig, src: Source, id: string): Promise<void>;
   claim(repo: RepoConfig, src: Source, id: string): Promise<ClaimToken>;
   handBack(repo: RepoConfig, src: Source, token: ClaimToken): Promise<void>;
-  close(repo: RepoConfig, src: Source, id: string, pr?: number | null): Promise<void>;
+  /** Merged: the done stage and its fields. Closed unmerged: the removed stage, when the type has one. */
+  close(repo: RepoConfig, src: Source, id: string, info: CloseInfo): Promise<void>;
   restoreReady(repo: RepoConfig, src: Source, id: string): Promise<void>;
   comment(src: Source, id: string, text: string): Promise<void>;
   tag(src: Source, id: string, name: string): Promise<void>;
   untag(src: Source, id: string, name: string): Promise<void>;
+  /** Whether the board would accept a claim and a close on the item, writing nothing. null: accepted; text: the board's reason. */
+  checkMoves(repo: RepoConfig, src: Source, id: string): Promise<{ type: string; claim: string | null; close: string | null }>;
   /** How a commit or PR names the item, such as "AB#123". */
   itemRef(id: string): string;
 }

@@ -3,7 +3,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { emptyJob, type BoardSource, type ClaimToken, type Job } from "../../src/boards/types.ts";
+import { emptyJob, type BoardSource, type ClaimToken, type CloseInfo, type Job } from "../../src/boards/types.ts";
 import type { RepoConfig } from "../../src/config/schema.ts";
 import { git, ROOT, type Env, type Terminal } from "../../src/engine/env.ts";
 import type { MergeCheck } from "../../src/prs/merge-gate.ts";
@@ -73,6 +73,7 @@ export class FakeBoard implements BoardSource {
   ready: Job[] = [];
   notReady: Job[] = [];
   stateOf = new Map<string, { type: string; state: string }>();
+  checks = new Map<string, { type: string; claim: string | null; close: string | null }>();
   fail: Record<string, Error> = {};
   private async hit(name: string, ...args: unknown[]) {
     this.calls.push([name, ...args]);
@@ -100,8 +101,8 @@ export class FakeBoard implements BoardSource {
   async handBack(_r: RepoConfig, _s: unknown, token: ClaimToken) {
     await this.hit("handBack", token.itemId);
   }
-  async close(_r: RepoConfig, _s: unknown, id: string, pr?: number | null) {
-    await this.hit("close", id, pr ?? null);
+  async close(_r: RepoConfig, _s: unknown, id: string, info: CloseInfo) {
+    await this.hit("close", id, info);
   }
   async restoreReady(_r: RepoConfig, _s: unknown, id: string) {
     await this.hit("restoreReady", id);
@@ -114,6 +115,10 @@ export class FakeBoard implements BoardSource {
   }
   async untag(_s: unknown, id: string, name: string) {
     await this.hit("untag", id, name);
+  }
+  async checkMoves(_r: RepoConfig, _s: unknown, id: string) {
+    await this.hit("checkMoves", id);
+    return this.checks.get(id) ?? { type: this.ready.find((j) => j.id === id)?.type ?? "Bug", claim: null, close: null };
   }
   itemRef(id: string) {
     return `AB#${id}`;
@@ -128,6 +133,7 @@ export class FakePrs implements PrHost {
   calls: Calls = [];
   views = new Map<number, Record<string, unknown>>();
   threadsOf = new Map<number, ReviewThread[]>();
+  filesOf = new Map<number, Array<{ path: string; additions: number }>>();
   open: PrRow[] = [];
   branchPr = new Map<string, number>();
   me = "me-user";
@@ -161,6 +167,13 @@ export class FakePrs implements PrHost {
   }
   async merge(_r: string, pr: number, flags: string[]) {
     this.hit("merge", pr, flags);
+    // As on GitHub: once merged, the PR reads as merged.
+    const v = this.views.get(pr);
+    if (v) this.views.set(pr, { ...v, state: "MERGED" });
+  }
+  async files(_r: string, pr: number) {
+    this.hit("files", pr);
+    return this.filesOf.get(pr) ?? [];
   }
   async requestCopilot(_r: string, pr: number) {
     this.hit("requestCopilot", pr);

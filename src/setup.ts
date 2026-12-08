@@ -17,6 +17,7 @@ import { git, ROOT } from "./engine/env.ts";
 
 export const EXAMPLE_USER = join(ROOT, "examples", "harness.example.toml");
 export const EXAMPLE_PROJECT = join(ROOT, "examples", "project.example.toml");
+export const EXAMPLE_CRITERIA = join(ROOT, "examples", "review-criteria.example.md");
 
 export function skillsHome(env: Record<string, string | undefined> = process.env): string {
   return join(env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "skills");
@@ -100,6 +101,47 @@ async function mainCheckout(path: string): Promise<string> {
   const top = await gitOut(path, ["rev-parse", "--show-toplevel"]);
   if (!top) throw new InitError(`${path} is in a git repo with no working tree`);
   return top;
+}
+
+/** Adds `line` to git's own exclude file (never .gitignore), once. */
+async function exclude(root: string, line: string): Promise<boolean> {
+  let common = await gitOut(root, ["rev-parse", "--git-common-dir"]);
+  if (common === null) return false;
+  if (!/^([A-Za-z]:)?[\\/]/.test(common)) common = join(root, common);
+  const file = join(common, "info", "exclude");
+  mkdirSync(dirname(file), { recursive: true });
+  const text = existsSync(file) ? readFileSync(file, "utf8") : "";
+  if (text.split(/\r?\n/).includes(line)) return false;
+  writeFileSync(file, `${text}${text && !text.endsWith("\n") ? "\n" : ""}${line}\n`);
+  return true;
+}
+
+/**
+ * What else a project needs: the review criteria file its project file names
+ * (written only when absent), and agent-dev's folders kept out of git.
+ */
+async function projectFiles(root: string, starter: string | null): Promise<string[]> {
+  const out: string[] = [];
+  let criteria = "";
+  try {
+    const text = starter ?? readFileSync(join(root, PROJECT_FILE), "utf8");
+    const doc = Bun.TOML.parse(text) as Record<string, unknown>;
+    criteria = typeof doc.criteria === "string" ? doc.criteria : "";
+  } catch {
+    criteria = ""; // no project file to read yet (origin has one): nothing to add
+  }
+  if (criteria) {
+    const file = join(root, criteria);
+    if (!existsSync(file)) {
+      mkdirSync(dirname(file), { recursive: true });
+      copyFileSync(EXAMPLE_CRITERIA, file);
+      out.push(`wrote    ${file}: what reviewers check; edit it, then commit it`);
+    }
+  }
+  for (const line of [".agent-dev/", "/.worktrees/"]) {
+    if (await exclude(root, line)) out.push(`added    ${line} to .git/info/exclude, so git never shows it`);
+  }
+  return out;
 }
 
 /** `init`: 0 the repo is in harness.toml and has a project file; 1 origin already has one (pull it). */
@@ -186,6 +228,7 @@ export async function initRepo(opts: Record<string, string>, userPath: string, s
       }
     }
   }
+  for (const line of await projectFiles(root, starter)) say(line);
   say(have ? `ok       ${userPath}: repo '${String(have.id)}' is this checkout (edit it there to change it)` : `added    repo '${id}' to ${userPath}: board ado ${opts["ado-project"]}${opts["ado-tag"] ? ` tag ${opts["ado-tag"]}` : ""}, review github ${gh}`);
   say(projectLine);
   say(`next     run \`/agent-dev start\` in a Claude Code session in ${root}; the repo's workers open in that session's herdr workspace`);

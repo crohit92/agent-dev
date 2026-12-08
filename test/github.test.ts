@@ -123,6 +123,19 @@ describe("lists and merge", () => {
     await expect(new GitHubPrs(f.runner).merge("o/r", 7, [])).rejects.toThrow("not mergeable");
   });
 
+  test("files reads every page of the PR's files with their added lines", async () => {
+    const f = new FakeRunner().on("/files", { stdout: '{"filename":"src/a.ts","additions":10}\n{"filename":"e2e/b.ts","additions":3}\n\n' });
+    expect(await new GitHubPrs(f.runner).files("o/r", 20)).toEqual([
+      { path: "src/a.ts", additions: 10 },
+      { path: "e2e/b.ts", additions: 3 },
+    ]);
+    expect(f.calls[0]!.argv).toEqual(["gh", "api", "repos/o/r/pulls/20/files?per_page=100", "--paginate", "--jq", ".[] | {filename, additions}"]);
+  });
+
+  test("view asks for the changed-file count the close checks against", () => {
+    expect(PR_VIEW_FIELDS.split(",")).toContain("changedFiles");
+  });
+
   test("requestCopilot asks Copilot to review the PR again", async () => {
     const f = new FakeRunner().on("pr edit", { stdout: "" });
     await new GitHubPrs(f.runner).requestCopilot("o/r", 7);

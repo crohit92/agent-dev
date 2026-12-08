@@ -113,8 +113,14 @@ describe("sweepSlot", () => {
   test("close: the item closes, the pane closes and is waited on, the tree and branch go, the row is freed", async () => {
     const h = await ready();
     const s = await slotWith(h, { status: "done" }, 5);
+    h.prs.views.set(5, prView("merged", { changedFiles: 2 }));
+    h.prs.filesOf.set(5, [
+      { path: "src/a.ts", additions: 40 },
+      { path: "src/a.test.ts", additions: 9 },
+    ]);
     expect(await sweepSlot(h.env, h.repo, s, "close")).toBe(true);
-    expect(h.board.named("close")[0]).toEqual(["close", "12", 5]);
+    // fusion's project file counts *.test.ts as test lines.
+    expect(h.board.named("close")[0]).toEqual(["close", "12", { pr: 5, merged: true, devLines: 40, testLines: 9 }]);
     expect(h.term.named("closePane")[0]![1]).toBe(s.paneId);
     expect(h.term.named("waitPaneGone").length).toBe(1);
     expect(existsSync(s.worktree)).toBe(false);
@@ -125,8 +131,25 @@ describe("sweepSlot", () => {
   test("a close takes the outcome's PR when the slot has none", async () => {
     const h = await ready();
     const s = await slotWith(h, { status: "done", pr: "9" });
+    h.prs.views.set(9, prView("closed"));
     await sweepSlot(h.env, h.repo, s, "close");
-    expect(h.board.named("close")[0]).toEqual(["close", "12", 9]);
+    expect(h.board.named("close")[0]).toEqual(["close", "12", { pr: 9, merged: false, devLines: 0, testLines: 0 }]);
+  });
+
+  test("an item done with no PR closes with no PR read", async () => {
+    const h = await ready();
+    const s = await slotWith(h, { status: "done" });
+    await sweepSlot(h.env, h.repo, s, "close");
+    expect(h.board.named("close")[0]).toEqual(["close", "12", { pr: null, merged: false, devLines: 0, testLines: 0 }]);
+    expect(h.prs.named("view")).toEqual([]);
+  });
+
+  test("a PR that cannot be read keeps the row for the next sweep, and closes nothing", async () => {
+    const h = await ready();
+    const s = await slotWith(h, { status: "done" }, 5);
+    expect(await sweepSlot(h.env, h.repo, s, "close")).toBe(false); // no view for PR 5: the read fails
+    expect(h.board.named("close")).toEqual([]);
+    expect((await rows(h))[0]!.phase).toBe("done");
   });
 
   test("failed: tags for a decision, puts the item back in ready, and comments the reason", async () => {

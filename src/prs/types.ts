@@ -43,6 +43,8 @@ export interface PrHost {
   /** Every page of the PR's review threads, Copilot's included: the unresolved ones, or all of them. */
   threads(repo: string, pr: number, opts?: { includeResolved?: boolean }): Promise<ReviewThread[]>;
   merge(repo: string, pr: number, flags: string[]): Promise<void>;
+  /** Every file the PR changes, with its added lines. */
+  files(repo: string, pr: number): Promise<Array<{ path: string; additions: number }>>;
   /** Asks Copilot to review the PR's head again. */
   requestCopilot(repo: string, pr: number): Promise<void>;
   /**

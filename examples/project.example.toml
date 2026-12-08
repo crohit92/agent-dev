@@ -1,11 +1,17 @@
-# .agent-dev.toml: agent-dev's policy for ONE project. Copy this file to the
-# root of the target project, change the values to match its board, and commit
-# it. Everyone on the project then gets the same rules.
+# .agent-dev.toml: agent-dev's rules for ONE project. `/agent-dev init` writes
+# this file at the project's root; match it to the project's board, then commit
+# it, so everyone on the project gets the same rules.
 #
 # Personal settings (your paths, seats, ports, which board and tag you read,
 # whether the promoting agent runs for you) live in your own harness.toml and
 # may not be set here. A key set in the wrong file stops agent-dev with an
 # error naming the key.
+#
+# Once the states and fields below match the board, run agent-dev check-board:
+#   bun src/cli.ts check-board --repo <id>      (from agent-dev's folder)
+# It asks the board, without changing anything,
+# whether a claim and a close would be accepted, and names any field the
+# board still wants.
 #
 # Keep every top-level key above the first [table]: TOML puts a key written
 # below a table header inside that table.
@@ -17,12 +23,9 @@ merge_method   = "merge"                        # "merge", "squash" or "rebase"
 delete_branch  = false                          # true = delete the PR branch on merge
 base_branch    = "main"                         # every worktree starts here; every PR targets it
 branch         = "issue-{id}-{slug}"
-# auto_merge_authors = ["app/dependabot"]       # bots whose PRs agent-dev may merge; needs [repo.review]
-# A board that needs more fields set on a state change uses the project's own
-# command instead of a bare state change. {id} = the item, {pr} = its PR.
-# The claim command exits 3 when someone else claimed the item first.
-# claim_command = ["bun", "scripts/claim.ts", "{id}"]
-# close_command = ["bun", "scripts/close.ts", "{id}", "{pr}"]
+# require_copilot      = true                   # never merge before Copilot reviewed the latest commit
+# copilot_wait_minutes = 30                     # then the dashboard asks you what to do
+# auto_merge_authors   = ["app/dependabot"]     # bots whose PRs agent-dev may merge
 
 [gates]                     # checks a worker must pass before it opens a PR
 lint  = "npm run lint"
@@ -43,25 +46,59 @@ ready_tag          = "ready"                          # a person adds it when th
 hold_tags          = ["blocked", "needs-decision"]    # any of these keeps an item out, ready or not
 priority_field     = "Microsoft.VSTS.Common.BacklogPriority"
 # priority_order   = ["High", "Medium", "Low"]        # for a text field: highest first
-release_date_first = true
-release_date_field = "Microsoft.VSTS.Scheduling.TargetDate"
+release_date_first = false
+# release_date_field = "Microsoft.VSTS.Scheduling.TargetDate"
+
+# How the close counts the merged PR's added lines, for fields that report
+# them: a file matching one of these patterns is a test file; every other
+# file's lines are dev lines.
+[close]
+test_files = ["**/*.test.ts", "**/*.spec.ts", "e2e/**"]
 
 # One [[types]] entry per work item type agent-dev works. A type that is not
 # listed is never worked, so leave out Tasks, Features and Epics. Each stage is
-# a state, and can also need a tag (tag = "x") or its absence (no_tag = "x"),
-# for a board that marks a stage that way.
+# a state, and can also need a tag (tag = "x") or its absence (no_tag = "x").
+#
+# A board that refuses a move until some fields are filled gets them here:
+#   fill_if_empty  filled when the item enters the stage, only where empty;
+#                  a value a person set is never touched
+#   set            set when the item enters the stage
+#   set_if_tests   set too, only when the merged PR added test lines
+# A field value can use {pr}, {dev_lines}, {test_lines} or {lines}. A value
+# that is only a count is sent as a number.
+# When a PR merges, the item moves to `done`; when it closes unmerged, to
+# `removed` (or `done`, when the type has no `removed` stage).
+
 [[types]]
 name      = "Product Backlog Item"
 not_ready = { state = "New" }
 ready     = { state = "Committed" }
-claimed   = { state = "In Progress" }
-done      = { state = "Done" }
 removed   = { state = "Removed" }
+
+  [types.claimed]
+  state = "In Progress"
+  [types.claimed.fill_if_empty]
+  # "Microsoft.VSTS.Scheduling.Effort" = "1"
+
+  [types.done]
+  state = "Done"
+  [types.done.set]
+  # "Custom.Lines_Added" = "{dev_lines}"
+  # "Custom.Notes"       = "Delivered by PR #{pr}"
+  [types.done.set_if_tests]
+  # "Custom.Test_Lines_Added" = "{test_lines}"
 
 [[types]]
 name      = "Bug"
 not_ready = { state = "New" }
 ready     = { state = "Committed" }
-claimed   = { state = "In Progress" }
-done      = { state = "Done" }
 removed   = { state = "Removed" }
+
+  [types.claimed]
+  state = "In Progress"
+  [types.claimed.fill_if_empty]
+
+  [types.done]
+  state = "Done"
+  [types.done.set]
+  [types.done.set_if_tests]

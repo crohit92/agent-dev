@@ -14,7 +14,8 @@ import { join } from "node:path";
 import type { RepoConfig, Source, Stage, WorkType } from "../config/schema.ts";
 import { CommandFailed, RunError, run, type Runner } from "../util/run.ts";
 import { oneLine, scrub } from "../util/scrub.ts";
-import { ClaimLost, emptyJob, hasTag, inStage, SourceError, tagsFor, typeOf, type BoardSource, type ClaimToken, type Job } from "./types.ts";
+import { fillValues, setValues, type FieldValue } from "./fields.ts";
+import { ClaimLost, emptyJob, hasTag, inStage, SourceError, tagsFor, typeOf, type BoardSource, type ClaimToken, type CloseInfo, type Job } from "./types.ts";
 
 /** Azure DevOps' fixed, public resource id. Not a secret. */
 export const ADO_RESOURCE = "499b84ac-1321-427f-aa17-267ca6975798";
@@ -84,6 +85,7 @@ interface Item {
   type: string;
   state: string;
   tags: string[];
+  fields: Record<string, unknown>;
 }
 
 export class AdoBoard implements BoardSource {
@@ -211,18 +213,26 @@ export class AdoBoard implements BoardSource {
       type: fieldText(f["System.WorkItemType"]),
       state: fieldText(f["System.State"]),
       tags: splitTags(f["System.Tags"]),
+      fields: f,
     };
   }
 
-  /** Compare-and-set: the rev test makes the server refuse a write to an item that changed since we read it. */
-  private async patch(src: Source, item: Item, state: string, tags: string[] | null): Promise<void> {
+  /**
+   * Compare-and-set: the rev test makes the server refuse a write to an item
+   * that changed since we read it. The state, the tags and any fields travel
+   * in one patch, because ADO checks its rules against the state the patch
+   * leaves behind. `validateOnly` asks ADO to check the patch and write nothing.
+   */
+  private async patch(src: Source, item: Item, change: { state: string; tags?: string[] | null; fields?: Record<string, FieldValue> }, validateOnly = false): Promise<void> {
     const ops: unknown[] = [
       { op: "test", path: "/rev", value: item.rev },
-      { op: "replace", path: "/fields/System.State", value: state },
+      { op: "replace", path: "/fields/System.State", value: change.state },
     ];
-    if (tags) ops.push({ op: "replace", path: "/fields/System.Tags", value: tags.join("; ") });
+    if (change.tags) ops.push({ op: "replace", path: "/fields/System.Tags", value: change.tags.join("; ") });
+    for (const [name, value] of Object.entries(change.fields ?? {})) ops.push({ op: "add", path: `/fields/${name}`, value });
+    const query = validateOnly ? "validateOnly=true&" : "";
     try {
-      await this.rest("patch", `${this.base(src)}/workitems/${item.id}?api-version=7.1`, ops, "application/json-patch+json");
+      await this.rest("patch", `${this.base(src)}/workitems/${item.id}?${query}api-version=7.1`, ops, "application/json-patch+json");
     } catch (err) {
       if (err instanceof SourceError && LOST_MARKERS.some((m) => err.message.includes(m))) {
         throw new ClaimLost(`item ${item.id} changed under us: ${err.message}`);
@@ -232,9 +242,9 @@ export class AdoBoard implements BoardSource {
   }
 
   /** Moves the item into `stage`, changing tags only when the stage names one. */
-  private moveTo(src: Source, item: Item, stage: Stage): Promise<void> {
+  private moveTo(src: Source, item: Item, stage: Stage, fields?: Record<string, FieldValue>): Promise<void> {
     const tags = stage.tag || stage.no_tag ? tagsFor(stage, item.tags) : null;
-    return this.patch(src, item, stage.state, tags);
+    return this.patch(src, item, { state: stage.state, tags, fields });
   }
 
   private typeFor(repo: RepoConfig, item: Item): WorkType {
@@ -280,29 +290,85 @@ export class AdoBoard implements BoardSource {
       }
       return { ...token, how: "command" };
     }
-    await this.moveTo(src, item, t.claimed);
+    // The fields the board requires to enter the claimed state, filled only where empty.
+    try {
+      await this.moveTo(src, item, t.claimed, fillValues(t.claimed, item.fields));
+    } catch (err) {
+      if (err instanceof ClaimLost) throw err;
+      // Whether someone else holds it now is read off the board, not off the error text.
+      const now = await this.getItem(src, item.id).catch(() => null);
+      if (now && !inStage(t.ready, now.state, now.tags)) throw new ClaimLost(`item ${id} was claimed by another session (now '${now.state}')`);
+      throw err;
+    }
     return { ...token, how: "state" };
   }
 
   async handBack(_repo: RepoConfig, src: Source, token: ClaimToken): Promise<void> {
     const item = await this.getItem(src, token.itemId);
-    await this.patch(src, item, token.previousState, token.previousTags);
+    await this.patch(src, item, { state: token.previousState, tags: token.previousTags });
   }
 
-  async close(repo: RepoConfig, src: Source, id: string, pr?: number | null): Promise<void> {
+  /**
+   * Merged: the done stage, with its set fields worked out from the PR.
+   * Closed unmerged: the removed stage, when the type has one. ADO checks the
+   * patch first (validateOnly), so a refused rule writes nothing; a write
+   * whose answer is lost is read back. An item already there is left alone,
+   * so a retried sweep writes nothing.
+   */
+  async close(repo: RepoConfig, src: Source, id: string, info: CloseInfo): Promise<void> {
     const item = await this.getItem(src, Number(id));
     const t = this.typeFor(repo, item);
-    if (inStage(t.done, item.state, item.tags)) return; // a retried sweep, or a person closed it
-    if (!repo.close_command.length) return this.moveTo(src, item, t.done);
-    if ((pr === null || pr === undefined) && repo.close_command.some((a) => a.includes("{pr}"))) {
-      throw new SourceError(`item ${id}: close_command needs a PR and the slot has none; close the item by hand and the next sweep finishes`);
+    if (item.state === t.done.state || (t.removed && item.state === t.removed.state)) return; // a retried sweep, or a person closed it
+    if (repo.close_command.length) {
+      if (info.pr === null && repo.close_command.some((a) => a.includes("{pr}"))) {
+        throw new SourceError(`item ${id}: close_command needs a PR and the slot has none; close the item by hand and the next sweep finishes`);
+      }
+      try {
+        await this.command(repo, repo.close_command, { id: String(item.id), pr: String(info.pr ?? "") });
+      } catch (err) {
+        if (err instanceof CommandFailed) throw new SourceError(err.message);
+        throw err;
+      }
+      return;
     }
+    const target = !info.merged && info.pr !== null && t.removed ? t.removed : t.done;
+    const fields = target === t.done ? setValues(target, info) : setValues(target, { pr: info.pr, devLines: 0, testLines: 0 });
+    let tags = target.tag || target.no_tag ? tagsFor(target, item.tags) : null;
+    const decision = repo.decision_tag;
+    if (decision && hasTag(tags ?? item.tags, decision)) tags = (tags ?? item.tags).filter((x) => x.toLowerCase() !== decision.toLowerCase());
+    const change = { state: target.state, tags, fields };
+    await this.patch(src, item, change, true);
     try {
-      await this.command(repo, repo.close_command, { id: String(item.id), pr: String(pr ?? "") });
+      await this.patch(src, item, change);
     } catch (err) {
-      if (err instanceof CommandFailed) throw new SourceError(err.message);
+      const now = await this.getItem(src, item.id).catch(() => null);
+      if (now?.state === target.state) return; // it landed; only the answer was lost
       throw err;
     }
+  }
+
+  /**
+   * Asks ADO whether agent-dev's claim and close would be accepted on this
+   * item, writing nothing (validateOnly). The close is tried with test lines,
+   * so every field it can set is checked. null means accepted; text is ADO's reason.
+   */
+  async checkMoves(repo: RepoConfig, src: Source, id: string): Promise<{ type: string; claim: string | null; close: string | null }> {
+    const item = await this.getItem(src, Number(id));
+    const t = this.typeFor(repo, item);
+    const reason = async (change: { state: string; fields: Record<string, FieldValue> }) => {
+      try {
+        await this.patch(src, item, change, true);
+        return null;
+      } catch (err) {
+        const msg = (err as Error).message;
+        return /exited \d+: ([\s\S]*)$/.exec(msg)?.[1]?.trim() || msg;
+      }
+    };
+    return {
+      type: item.type,
+      claim: await reason({ state: t.claimed.state, fields: fillValues(t.claimed, item.fields) }),
+      close: await reason({ state: t.done.state, fields: setValues(t.done, { pr: 1, devLines: 1, testLines: 1 }) }),
+    };
   }
 
   async restoreReady(repo: RepoConfig, src: Source, id: string): Promise<void> {

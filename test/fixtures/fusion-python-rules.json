@@ -1,0 +1,227 @@
+{
+ "claim": [
+  {
+   "type": "Bug",
+   "fields": {},
+   "filled": {
+    "Microsoft.VSTS.Scheduling.Effort": "1",
+    "Custom.CountryPicklist": "All Countries",
+    "Custom.LOBPicklist": "Lifestyle-All Connected Living Products",
+    "Custom.BugIdentified": "1. Before project implementation",
+    "Microsoft.VSTS.Common.ValueArea": "Business"
+   }
+  },
+  {
+   "type": "Bug",
+   "fields": {
+    "Microsoft.VSTS.Scheduling.Effort": 5.0,
+    "Microsoft.VSTS.Common.ValueArea": ""
+   },
+   "filled": {
+    "Custom.CountryPicklist": "All Countries",
+    "Custom.LOBPicklist": "Lifestyle-All Connected Living Products",
+    "Custom.BugIdentified": "1. Before project implementation",
+    "Microsoft.VSTS.Common.ValueArea": "Business"
+   }
+  },
+  {
+   "type": "Product Backlog Item",
+   "fields": {},
+   "filled": {
+    "Microsoft.VSTS.Scheduling.Effort": "1",
+    "Custom.CountryPicklist": "All Countries",
+    "Custom.LOBPicklist": "Lifestyle-All Connected Living Products",
+    "Microsoft.VSTS.Common.ValueArea": "Business",
+    "Microsoft.VSTS.Common.Priority": "2"
+   }
+  },
+  {
+   "type": "Product Backlog Item",
+   "fields": {
+    "Microsoft.VSTS.Common.Priority": 1,
+    "Custom.CountryPicklist": "USA"
+   },
+   "filled": {
+    "Microsoft.VSTS.Scheduling.Effort": "1",
+    "Custom.LOBPicklist": "Lifestyle-All Connected Living Products",
+    "Microsoft.VSTS.Common.ValueArea": "Business"
+   }
+  }
+ ],
+ "close": [
+  {
+   "type": "Product Backlog Item",
+   "tags": "fusion",
+   "files": [
+    {
+     "path": "src/a.ts",
+     "additions": 120
+    }
+   ],
+   "dev": 120,
+   "qa": 0,
+   "document": [
+    {
+     "op": "add",
+     "path": "/fields/System.State",
+     "value": "Done"
+    },
+    {
+     "op": "add",
+     "path": "/fields/Custom.AI_Usage",
+     "value": "Yes"
+    },
+    {
+     "op": "add",
+     "path": "/fields/Custom.AI_Used_Developer",
+     "value": "Yes"
+    },
+    {
+     "op": "add",
+     "path": "/fields/Custom.AI_Used_Manual_QA",
+     "value": "No"
+    },
+    {
+     "op": "add",
+     "path": "/fields/Custom.AI_Coding_Assistant_Dev",
+     "value": "Claude"
+    },
+    {
+     "op": "add",
+     "path": "/fields/Custom.AI_Lines_Generated_Dev",
+     "value": 120
+    },
+    {
+     "op": "add",
+     "path": "/fields/Custom.AI_Lines_Committed_Dev",
+     "value": 120
+    },
+    {
+     "op": "add",
+     "path": "/fields/Custom.AI_Lines_Developed_Dev",
+     "value": 120
+    },
+    {
+     "op": "add",
+     "path": "/fields/Custom.AI_Additional_Comments_Dev",
+     "value": "Lines added by PR #20; generated = committed = developed by convention."
+    },
+    {
+     "op": "add",
+     "path": "/fields/Custom.AI_Used_QA_Automation",
+     "value": "No"
+    }
+   ]
+  },
+  {
+   "type": "Bug",
+   "tags": "fusion; needs-decision; mod-core",
+   "files": [
+    {
+     "path": "src/a.ts",
+     "additions": 100
+    },
+    {
+     "path": "src/a.test.ts",
+     "additions": 20
+    },
+    {
+     "path": "e2e/j.spec.ts",
+     "additions": 7
+    },
+    {
+     "path": "tools/test_x.py",
+     "additions": 3
+    },
+    {
+     "path": "tools/atest_x.py",
+     "additions": 5
+    }
+   ],
+   "dev": 105,
+   "qa": 30,
+   "document": [
+    {
+     "op": "add",
+     "path": "/fields/System.State",
+     "value": "Done"
+    },
+    {
+     "op": "add",
+     "path": "/fields/Custom.AI_Usage",
+     "value": "Yes"
+    },
+    {
+     "op": "add",
+     "path": "/fields/Custom.AI_Used_Developer",
+     "value": "Yes"
+    },
+    {
+     "op": "add",
+     "path": "/fields/Custom.AI_Used_Manual_QA",
+     "value": "No"
+    },
+    {
+     "op": "add",
+     "path": "/fields/Custom.AI_Coding_Assistant_Dev",
+     "value": "Claude"
+    },
+    {
+     "op": "add",
+     "path": "/fields/Custom.AI_Lines_Generated_Dev",
+     "value": 105
+    },
+    {
+     "op": "add",
+     "path": "/fields/Custom.AI_Lines_Committed_Dev",
+     "value": 105
+    },
+    {
+     "op": "add",
+     "path": "/fields/Custom.AI_Lines_Developed_Dev",
+     "value": 105
+    },
+    {
+     "op": "add",
+     "path": "/fields/Custom.AI_Additional_Comments_Dev",
+     "value": "Lines added by PR #20; generated = committed = developed by convention."
+    },
+    {
+     "op": "add",
+     "path": "/fields/Custom.AI_Used_QA_Automation",
+     "value": "Yes"
+    },
+    {
+     "op": "add",
+     "path": "/fields/Custom.AI_Coding_Assistant_Used_QA_Automation",
+     "value": "Claude"
+    },
+    {
+     "op": "add",
+     "path": "/fields/Custom.AI_Lines_Generated_QA_Automation",
+     "value": 30
+    },
+    {
+     "op": "add",
+     "path": "/fields/Custom.AI_Lines_Committed_QA_Automation",
+     "value": 30
+    },
+    {
+     "op": "add",
+     "path": "/fields/Custom.AI_Lines_Devloped_QA_Automation",
+     "value": 30
+    },
+    {
+     "op": "add",
+     "path": "/fields/Custom.RootCauseCategory",
+     "value": "Code"
+    },
+    {
+     "op": "replace",
+     "path": "/fields/System.Tags",
+     "value": "fusion; mod-core"
+    }
+   ]
+  }
+ ]
+}

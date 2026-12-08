@@ -8,7 +8,7 @@
 //   merge-check REPO PR    one PR's merge gate state, as JSON; exit 0 mergeable
 //   hook EVENT             a Claude Code hook: JSON in on stdin, JSON out
 //   work, sweep, status, board, pause, resume, seats, start, reap, release,
-//   reconcile, decisions, answer      the engine (README has each one)
+//   reconcile, decisions, answer, check-board   the engine (README has each one)
 //   setup                  once per machine: tools, the /agent-dev link, harness.toml
 //   init --path DIR ...    once per repo: its [[repo]] entry and a starter .agent-dev.toml
 //
@@ -41,7 +41,7 @@ const engine =
   (name: string): Command =>
   async (argv) =>
     (await import("./engine/commands.ts")).ENGINE_COMMANDS[name]!(argv);
-const ENGINE = ["work", "sweep", "status", "board", "pause", "resume", "seats", "start", "reap", "release", "reconcile", "decisions", "answer"];
+const ENGINE = ["work", "sweep", "status", "board", "pause", "resume", "seats", "start", "reap", "release", "reconcile", "decisions", "answer", "check-board"];
 
 export const COMMANDS: Record<string, Command> = {
   ...Object.fromEntries(ENGINE.map((n) => [n, engine(n)])),

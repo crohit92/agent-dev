@@ -82,6 +82,38 @@ describe("init", () => {
     expect(lines.join("\n")).toContain("/agent-dev start");
   });
 
+  test("the starter project file names every section a project sets, and needs no script of the project's", async () => {
+    const { repo, cfg } = await checkout();
+    await initRepo(opts(repo), cfg, () => {});
+    const text = readFileSync(join(repo, ".agent-dev.toml"), "utf8");
+    for (const section of ["[pick]", "[close]", "[types.claimed.fill_if_empty]", "[types.done.set]", "[types.done.set_if_tests]", "[gates]"]) {
+      expect(text).toContain(section);
+    }
+    expect(text).not.toMatch(/^claim_command/m);
+    expect(text).not.toMatch(/^close_command/m);
+    expect(text).toContain("agent-dev check-board");
+  });
+
+  test("it also writes the review criteria file the project file names, when there is none", async () => {
+    const { repo, cfg } = await checkout();
+    await initRepo(opts(repo), cfg, () => {});
+    const criteria = join(repo, ".claude", "review-criteria.md");
+    expect(readFileSync(criteria, "utf8")).toContain("# Review criteria");
+    writeFileSync(criteria, "ours\n");
+    await initRepo(opts(repo), cfg, () => {});
+    expect(readFileSync(criteria, "utf8")).toBe("ours\n");
+  });
+
+  test("it keeps agent-dev's folders out of git: the job folder and the worktrees", async () => {
+    const { repo, cfg } = await checkout();
+    await initRepo(opts(repo), cfg, () => {});
+    await initRepo(opts(repo), cfg, () => {});
+    const exclude = readFileSync(join(repo, ".git", "info", "exclude"), "utf8").split(/\r?\n/);
+    expect(exclude.filter((l) => l === ".agent-dev/").length).toBe(1);
+    expect(exclude.filter((l) => l === "/.worktrees/").length).toBe(1);
+    expect((await gitMust(repo, ["status", "--porcelain", "--untracked-files=all"])).split(/\r?\n/).some((l) => l.includes(".worktrees"))).toBe(false);
+  });
+
   test("an existing project file is the team's and is never touched; a repo already listed stays", async () => {
     const { repo, cfg } = await checkout();
     writeFileSync(join(repo, ".agent-dev.toml"), "criteria = \"x.md\"\n");

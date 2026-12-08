@@ -20,6 +20,7 @@ export const PR_VIEW_FIELDS = [
   "reviews",
   "comments",
   "commits",
+  "changedFiles",
   "mergedAt",
   "headRefName",
   "headRefOid",
@@ -164,6 +165,24 @@ export class GitHubPrs implements PrHost {
 
   async merge(repo: string, pr: number, flags: string[]): Promise<void> {
     await this.gh(["pr", "merge", String(pr), "--repo", repo, ...flags]);
+  }
+
+  /** Every file the PR changes, with its added lines. `gh pr view --json files` stops at 100, so this pages the REST API. */
+  async files(repo: string, pr: number): Promise<Array<{ path: string; additions: number }>> {
+    const out = await this.gh(["api", `repos/${repo}/pulls/${pr}/files?per_page=100`, "--paginate", "--jq", ".[] | {filename, additions}"]);
+    return out
+      .split(/\r?\n/)
+      .filter((l) => l.trim())
+      .map((l) => {
+        let row: { filename?: unknown; additions?: unknown };
+        try {
+          row = JSON.parse(l);
+        } catch {
+          throw new SourceError(`gh api pulls/${pr}/files: an unreadable line: ${l.slice(0, 120)}`);
+        }
+        if (typeof row.filename !== "string" || typeof row.additions !== "number") throw new SourceError(`gh api pulls/${pr}/files: a malformed row: ${l.slice(0, 120)}`);
+        return { path: row.filename, additions: row.additions };
+      });
   }
 
   async requestCopilot(repo: string, pr: number): Promise<void> {

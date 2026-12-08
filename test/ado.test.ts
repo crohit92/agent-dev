@@ -249,34 +249,51 @@ describe("states", () => {
   });
 });
 
-function boardWith(state: string, tags = "fusion", type = "Bug") {
-  return new FakeRunner().json(/* get one item */ (a) => a.includes("get") && a.join(" ").includes("/workitems/1001?"), item(1001, type, state, tags)).json(
-    (a) => a.includes("patch"),
-    item(1001, type, "x"),
-  );
+/** A board with item 1001 in `state`, its fields as given; every patch answers with the item. */
+function boardWith(state: string, tags = "fusion", type = "Bug", fields: Record<string, unknown> = {}) {
+  return new FakeRunner()
+    .json((a) => a.includes("get") && a.join(" ").includes("/workitems/1001?"), item(1001, type, state, tags, fields))
+    .json((a) => a.includes("patch"), item(1001, type, "x"));
 }
-const patches = (az: FakeRunner) => az.calls.map((c, i) => [c, i] as const).filter(([c]) => c.argv.includes("patch")).map(([, i]) => az.body(i));
+const patchCalls = (az: FakeRunner) => az.calls.map((c, i) => [c, i] as const).filter(([c]) => c.argv.includes("patch"));
+const patches = (az: FakeRunner) => patchCalls(az).map(([, i]) => az.body(i));
+const uris = (az: FakeRunner) => patchCalls(az).map(([, i]) => az.arg(i, "--uri"));
+const plain = () => {
+  const r = repoConfig();
+  r.claim_command = [];
+  r.close_command = [];
+  return r;
+};
+const add = (name: string, value: unknown) => ({ op: "add", path: `/fields/${name}`, value });
 
 describe("claim", () => {
-  test("moves a ready item to its type's claimed state, testing the rev it read", async () => {
-    const repo = repoConfig();
-    repo.claim_command = [];
-    const az = boardWith("Committed");
-    const token = await new AdoBoard(az.runner).claim(repo, SRC, "1001");
+  test("moves a ready item to its type's claimed state, testing the rev, and fills the empty required fields in the same patch", async () => {
+    const az = boardWith("Committed", "fusion", "Bug", { "Microsoft.VSTS.Scheduling.Effort": 5, "Microsoft.VSTS.Common.ValueArea": "" });
+    const token = await new AdoBoard(az.runner).claim(plain(), SRC, "1001");
     expect(patches(az)).toEqual([
       [
         { op: "test", path: "/rev", value: 7 },
         { op: "replace", path: "/fields/System.State", value: "In Progress" },
+        // Effort 5 is a person's estimate: kept. ValueArea is empty: filled.
+        add("Custom.CountryPicklist", "All Countries"),
+        add("Custom.LOBPicklist", "Lifestyle-All Connected Living Products"),
+        add("Custom.BugIdentified", "1. Before project implementation"),
+        add("Microsoft.VSTS.Common.ValueArea", "Business"),
       ],
     ]);
-    const n = az.calls.findIndex((c) => c.argv.includes("patch"));
-    expect(az.calls[n]!.argv).toContain("Content-Type=application/json-patch+json");
+    expect(az.calls[patchCalls(az)[0]![1]]!.argv).toContain("Content-Type=application/json-patch+json");
     expect(token).toEqual({ itemId: 1001, previousState: "Committed", previousTags: ["fusion"], how: "state" });
   });
 
+  test("each type fills its own fields: a PBI fills Priority and no BugIdentified", async () => {
+    const az = boardWith("Committed", "fusion", "Product Backlog Item");
+    await new AdoBoard(az.runner).claim(plain(), SRC, "1001");
+    const names = (patches(az)[0] as Array<{ path: string }>).slice(2).map((o: { path: string }) => o.path.slice(8));
+    expect(names).toEqual(["Microsoft.VSTS.Scheduling.Effort", "Custom.CountryPicklist", "Custom.LOBPicklist", "Microsoft.VSTS.Common.ValueArea", "Microsoft.VSTS.Common.Priority"]);
+  });
+
   test("a stage with tags changes the tags in the same patch", async () => {
-    const repo = repoConfig();
-    repo.claim_command = [];
+    const repo = plain();
     repo.types[1]!.claimed = { state: "Committed", tag: "agent-dev", no_tag: "fusion" };
     const az = boardWith("Committed", "fusion; other");
     await new AdoBoard(az.runner).claim(repo, SRC, "1001");
@@ -286,54 +303,162 @@ describe("claim", () => {
   test("an item no longer ready, or of a type not listed, is ClaimLost before any write", async () => {
     for (const [state, type] of [["In Progress", "Bug"], ["To Do", "Task"]] as const) {
       const az = boardWith(state, "fusion", type);
-      await expect(new AdoBoard(az.runner).claim(REPO, SRC, "1001")).rejects.toBeInstanceOf(ClaimLost);
+      await expect(new AdoBoard(az.runner).claim(plain(), SRC, "1001")).rejects.toBeInstanceOf(ClaimLost);
       expect(patches(az)).toEqual([]);
     }
   });
 
-  test("a rev that moved is ClaimLost; any other failure is a SourceError", async () => {
-    const repo = repoConfig();
-    repo.claim_command = [];
+  test("a rev that moved is ClaimLost", async () => {
     const lost = boardWith("Committed").fail((a) => a.includes("patch"), "ERROR: HTTP 412 Precondition Failed: the rev test op failed");
-    await expect(new AdoBoard(lost.runner).claim(repo, SRC, "1001")).rejects.toBeInstanceOf(ClaimLost);
-    for (const stderr of ["HTTP 403 Forbidden", "HTTP 400: api-version=7.1-preview.4 is invalid", "HTTP 400: revision must be positive"]) {
+    await expect(new AdoBoard(lost.runner).claim(plain(), SRC, "1001")).rejects.toBeInstanceOf(ClaimLost);
+  });
+
+  test("any other failure: read the item back; claimed by someone else is ClaimLost, still ready is a SourceError", async () => {
+    let reads = 0;
+    const raced = new FakeRunner()
+      .on((a) => a.includes("get"), () => ({ stdout: JSON.stringify(item(1001, "Bug", reads++ === 0 ? "Committed" : "In Progress")) }))
+      .fail((a) => a.includes("patch"), "HTTP 400 TF401320: rule error");
+    await expect(new AdoBoard(raced.runner).claim(plain(), SRC, "1001")).rejects.toBeInstanceOf(ClaimLost);
+    for (const stderr of ["HTTP 403 Forbidden", "HTTP 400 TF401320: The field Effort is required"]) {
       const bad = boardWith("Committed").fail((a) => a.includes("patch"), stderr);
-      const err = await new AdoBoard(bad.runner).claim(repo, SRC, "1001").catch((e) => e);
+      const err = await new AdoBoard(bad.runner).claim(plain(), SRC, "1001").catch((e) => e);
       expect(err).toBeInstanceOf(SourceError);
       expect(err).not.toBeInstanceOf(ClaimLost);
+      expect(err.message).toContain(stderr.slice(9));
     }
   });
 
-  test("a claim command runs from the checkout in place of the patch, with {id} filled in", async () => {
-    const az = boardWith("Committed").on("claim.py", { stdout: "claimed" });
-    const token = await new AdoBoard(az.runner).claim(REPO, SRC, "1001");
-    const call = az.calls.find((c) => c.argv.join(" ").includes("claim.py"))!;
-    expect(call.argv).toEqual(["python", ".claude/scripts/claim.py", "1001"]);
+  test("a claim command, when a project still names one, runs from the checkout in place of the patch", async () => {
+    const repo = plain();
+    repo.claim_command = ["bun", "scripts/claim.ts", "{id}"];
+    const az = boardWith("Committed").on("claim.ts", { stdout: "claimed" });
+    const token = await new AdoBoard(az.runner).claim(repo, SRC, "1001");
+    const call = az.calls.find((c) => c.argv.join(" ").includes("claim.ts"))!;
+    expect(call.argv).toEqual(["bun", "scripts/claim.ts", "1001"]);
     expect(call.opts.cwd).toBe("C:/repos/r");
     expect(patches(az)).toEqual([]);
     expect(token.how).toBe("command");
   });
 
   test("claim command exit 3 is ClaimLost; another failure is a SourceError with its output", async () => {
-    const lost = boardWith("Committed").fail("claim.py", "taken", 3);
-    await expect(new AdoBoard(lost.runner).claim(REPO, SRC, "1001")).rejects.toBeInstanceOf(ClaimLost);
-    const bad = boardWith("Committed").fail("claim.py", "AI_Usage is required", 1);
-    const err = await new AdoBoard(bad.runner).claim(REPO, SRC, "1001").catch((e) => e);
+    const repo = plain();
+    repo.claim_command = ["bun", "scripts/claim.ts", "{id}"];
+    const lost = boardWith("Committed").fail("claim.ts", "taken", 3);
+    await expect(new AdoBoard(lost.runner).claim(repo, SRC, "1001")).rejects.toBeInstanceOf(ClaimLost);
+    const bad = boardWith("Committed").fail("claim.ts", "AI_Usage is required", 1);
+    const err = await new AdoBoard(bad.runner).claim(repo, SRC, "1001").catch((e) => e);
     expect(err).toBeInstanceOf(SourceError);
     expect(err.message).toContain("AI_Usage is required");
   });
+});
 
-  test("an item not ready never runs the claim command", async () => {
-    const az = boardWith("New").on("claim.py", { stdout: "" });
-    await expect(new AdoBoard(az.runner).claim(REPO, SRC, "1001")).rejects.toBeInstanceOf(ClaimLost);
-    expect(az.calls.some((c) => c.argv.join(" ").includes("claim.py"))).toBe(false);
+const MERGED = { pr: 20, merged: true, devLines: 120, testLines: 0 };
+
+describe("close", () => {
+  test("a merged PR: checks the change with ADO first, then moves to Done with every AI field, as close.py did", async () => {
+    const az = boardWith("In Progress", "fusion", "Product Backlog Item");
+    await new AdoBoard(az.runner).close(plain(), SRC, "1001", MERGED);
+    expect(uris(az)).toEqual([
+      "https://dev.azure.com/org/Proj/_apis/wit/workitems/1001?validateOnly=true&api-version=7.1",
+      "https://dev.azure.com/org/Proj/_apis/wit/workitems/1001?api-version=7.1",
+    ]);
+    const [check, real] = patches(az);
+    expect(check).toEqual(real);
+    expect(real).toEqual([
+      { op: "test", path: "/rev", value: 7 },
+      { op: "replace", path: "/fields/System.State", value: "Done" },
+      add("Custom.AI_Usage", "Yes"),
+      add("Custom.AI_Used_Developer", "Yes"),
+      add("Custom.AI_Used_Manual_QA", "No"),
+      add("Custom.AI_Coding_Assistant_Dev", "Claude"),
+      add("Custom.AI_Lines_Generated_Dev", 120),
+      add("Custom.AI_Lines_Committed_Dev", 120),
+      add("Custom.AI_Lines_Developed_Dev", 120),
+      add("Custom.AI_Additional_Comments_Dev", "Lines added by PR #20; generated = committed = developed by convention."),
+      add("Custom.AI_Used_QA_Automation", "No"),
+    ]);
+  });
+
+  test("test lines add the QA-automation fields; a Bug also sets its root cause", async () => {
+    const az = boardWith("In Progress", "fusion", "Bug");
+    await new AdoBoard(az.runner).close(plain(), SRC, "1001", { ...MERGED, testLines: 30 });
+    const ops = patches(az)[1]!;
+    expect(ops).toContainEqual(add("Custom.AI_Used_QA_Automation", "Yes"));
+    expect(ops).not.toContainEqual(add("Custom.AI_Used_QA_Automation", "No"));
+    expect(ops).toContainEqual(add("Custom.AI_Coding_Assistant_Used_QA_Automation", "Claude"));
+    for (const f of ["Generated", "Committed", "Devloped"]) expect(ops).toContainEqual(add(`Custom.AI_Lines_${f}_QA_Automation`, 30));
+    expect(ops).toContainEqual(add("Custom.RootCauseCategory", "Code"));
+  });
+
+  test("the decision tag comes off in the same patch", async () => {
+    const az = boardWith("In Progress", "fusion; Needs-Decision; mod-core", "Bug");
+    await new AdoBoard(az.runner).close(plain(), SRC, "1001", MERGED);
+    expect(patches(az)[1]).toContainEqual({ op: "replace", path: "/fields/System.Tags", value: "fusion; mod-core" });
+  });
+
+  test("a PR closed unmerged moves the item to Removed, with no AI field", async () => {
+    const az = boardWith("In Progress");
+    await new AdoBoard(az.runner).close(plain(), SRC, "1001", { pr: 20, merged: false, devLines: 0, testLines: 0 });
+    expect(patches(az)[1]).toEqual([
+      { op: "test", path: "/rev", value: 7 },
+      { op: "replace", path: "/fields/System.State", value: "Removed" },
+    ]);
+  });
+
+  test("unmerged with no removed stage, or no PR at all (an item done without one), goes to done", async () => {
+    const repo = plain();
+    delete repo.types[1]!.removed;
+    const az = boardWith("In Progress");
+    await new AdoBoard(az.runner).close(repo, SRC, "1001", { pr: 20, merged: false, devLines: 0, testLines: 0 });
+    expect(patches(az)[1]).toContainEqual({ op: "replace", path: "/fields/System.State", value: "Done" });
+    const none = boardWith("In Progress", "fusion", "Product Backlog Item");
+    await new AdoBoard(none.runner).close(plain(), SRC, "1001", { pr: null, merged: false, devLines: 0, testLines: 0 });
+    expect(patches(none)[1]).toContainEqual(add("Custom.AI_Additional_Comments_Dev", "Lines added by PR #; generated = committed = developed by convention."));
+  });
+
+  test("an item already in its done or removed state is left alone: a retried sweep writes nothing", async () => {
+    for (const state of ["Done", "Removed"]) {
+      const az = boardWith(state);
+      await new AdoBoard(az.runner).close(plain(), SRC, "1001", MERGED);
+      expect(patches(az)).toEqual([]);
+    }
+  });
+
+  test("a change ADO refuses on the check writes nothing and names the reason", async () => {
+    const az = boardWith("In Progress").fail((a) => a.join(" ").includes("validateOnly=true"), "TF401320: The field AI_Usage is required");
+    await expect(new AdoBoard(az.runner).close(plain(), SRC, "1001", MERGED)).rejects.toThrow("AI_Usage is required");
+    expect(uris(az).length).toBe(1);
+  });
+
+  test("a write whose answer was lost is read back: already done is success, otherwise the error stands", async () => {
+    let reads = 0;
+    const landed = new FakeRunner()
+      .on((a) => a.includes("get"), () => ({ stdout: JSON.stringify(item(1001, "Bug", reads++ === 0 ? "In Progress" : "Done")) }))
+      .on((a) => a.includes("patch") && a.join(" ").includes("validateOnly"), { stdout: "{}" })
+      .fail((a) => a.includes("patch") && !a.join(" ").includes("validateOnly"), "timed out");
+    await new AdoBoard(landed.runner).close(plain(), SRC, "1001", MERGED);
+    const failed = boardWith("In Progress").on((a) => a.includes("patch") && a.join(" ").includes("validateOnly"), { stdout: "{}" }).fail((a) => a.includes("patch") && !a.join(" ").includes("validateOnly"), "HTTP 500");
+    await expect(new AdoBoard(failed.runner).close(plain(), SRC, "1001", MERGED)).rejects.toThrow("HTTP 500");
+  });
+
+  test("a close command, when a project still names one, runs with the item and its PR, and only when not yet done", async () => {
+    const repo = plain();
+    repo.close_command = ["bun", "scripts/close.ts", "{id}", "{pr}"];
+    const az = boardWith("In Progress").on("close.ts", { stdout: "" });
+    await new AdoBoard(az.runner).close(repo, SRC, "1001", MERGED);
+    expect(az.calls.find((c) => c.argv.join(" ").includes("close.ts"))!.argv).toEqual(["bun", "scripts/close.ts", "1001", "20"]);
+    expect(patches(az)).toEqual([]);
+    const done = boardWith("Done").on("close.ts", { stdout: "" });
+    await new AdoBoard(done.runner).close(repo, SRC, "1001", MERGED);
+    expect(done.calls.some((c) => c.argv.join(" ").includes("close.ts"))).toBe(false);
+    await expect(new AdoBoard(boardWith("In Progress").runner).close(repo, SRC, "1001", { ...MERGED, pr: null })).rejects.toThrow(/item 1001: close_command needs a PR/);
   });
 });
 
-describe("hand back, promote, close, restore", () => {
+describe("hand back, promote, restore", () => {
   test("handBack restores the state and tags the claim found", async () => {
     const az = boardWith("In Progress", "fusion; agent-dev");
-    await new AdoBoard(az.runner).handBack(REPO, SRC, { itemId: 1001, previousState: "Committed", previousTags: ["fusion"], how: "state" });
+    await new AdoBoard(az.runner).handBack(plain(), SRC, { itemId: 1001, previousState: "Committed", previousTags: ["fusion"], how: "state" });
     expect(patches(az)[0]).toEqual([
       { op: "test", path: "/rev", value: 7 },
       { op: "replace", path: "/fields/System.State", value: "Committed" },
@@ -343,45 +468,15 @@ describe("hand back, promote, close, restore", () => {
 
   test("promote moves a not-ready item to ready; anywhere else is ClaimLost", async () => {
     const az = boardWith("New", "fusion; ready");
-    await new AdoBoard(az.runner).promote(REPO, SRC, "1001");
+    await new AdoBoard(az.runner).promote(plain(), SRC, "1001");
     expect(patches(az)[0]).toContainEqual({ op: "replace", path: "/fields/System.State", value: "Committed" });
     const moved = boardWith("Committed", "fusion; ready");
-    await expect(new AdoBoard(moved.runner).promote(REPO, SRC, "1001")).rejects.toBeInstanceOf(ClaimLost);
-  });
-
-  test("close moves to the done state when there is no close command", async () => {
-    const repo = repoConfig();
-    repo.close_command = [];
-    const az = boardWith("In Progress");
-    await new AdoBoard(az.runner).close(repo, SRC, "1001", 42);
-    expect(patches(az)[0]).toContainEqual({ op: "replace", path: "/fields/System.State", value: "Done" });
-  });
-
-  test("close runs the close command with the item and its PR", async () => {
-    const az = boardWith("In Progress").on("close.py", { stdout: "" });
-    await new AdoBoard(az.runner).close(REPO, SRC, "1001", 42);
-    expect(az.calls.find((c) => c.argv.join(" ").includes("close.py"))!.argv).toEqual(["python", ".claude/scripts/close.py", "1001", "42"]);
-  });
-
-  test("close of an item already done runs nothing", async () => {
-    const az = boardWith("Done").on("close.py", { stdout: "" });
-    await new AdoBoard(az.runner).close(REPO, SRC, "1001", 42);
-    expect(az.calls.some((c) => c.argv.join(" ").includes("close.py"))).toBe(false);
-    expect(patches(az)).toEqual([]);
-  });
-
-  test("a close command that needs a PR, with none, names the item", async () => {
-    const az = boardWith("In Progress");
-    await expect(new AdoBoard(az.runner).close(REPO, SRC, "1001", null)).rejects.toThrow(/item 1001: close_command needs a PR/);
-    const repo = repoConfig();
-    repo.close_command = ["python", "close.py", "{id}"];
-    const ok = boardWith("In Progress").on("close.py", { stdout: "" });
-    await new AdoBoard(ok.runner).close(repo, SRC, "1001", null);
+    await expect(new AdoBoard(moved.runner).promote(plain(), SRC, "1001")).rejects.toBeInstanceOf(ClaimLost);
   });
 
   test("restoreReady moves the item back to its type's ready state", async () => {
     const az = boardWith("In Progress");
-    await new AdoBoard(az.runner).restoreReady(REPO, SRC, "1001");
+    await new AdoBoard(az.runner).restoreReady(plain(), SRC, "1001");
     expect(patches(az)[0]).toContainEqual({ op: "replace", path: "/fields/System.State", value: "Committed" });
   });
 });
@@ -423,5 +518,28 @@ describe("tags and comments", () => {
 
   test("itemRef is AB#id", () => {
     expect(new AdoBoard(new FakeRunner().runner).itemRef("1001")).toBe("AB#1001");
+  });
+});
+
+describe("checkMoves", () => {
+  test("asks ADO to check a claim and a close on the item without writing anything", async () => {
+    const az = boardWith("Committed", "fusion", "Product Backlog Item");
+    expect(await new AdoBoard(az.runner).checkMoves(plain(), SRC, "1001")).toEqual({ type: "Product Backlog Item", claim: null, close: null });
+    expect(uris(az).every((u) => u.includes("validateOnly=true"))).toBe(true);
+    const [claim, close] = patches(az);
+    expect(claim).toContainEqual({ op: "replace", path: "/fields/System.State", value: "In Progress" });
+    expect(claim).toContainEqual(add("Microsoft.VSTS.Common.Priority", "2"));
+    expect(close).toContainEqual({ op: "replace", path: "/fields/System.State", value: "Done" });
+    expect(close).toContainEqual(add("Custom.AI_Lines_Generated_QA_Automation", 1)); // checked with test lines, so every field is tried
+  });
+
+  test("a refusal comes back as ADO's own message, for each move on its own", async () => {
+    let n = 0;
+    const az = boardWith("Committed").on((a) => a.includes("patch"), () => (n++ === 0 ? { code: 1, stderr: "ERROR: TF401320: Rule Error for field Effort. Error code: Required" } : { stdout: "{}" }));
+    expect(await new AdoBoard(az.runner).checkMoves(plain(), SRC, "1001")).toEqual({ type: "Bug", claim: "ERROR: TF401320: Rule Error for field Effort. Error code: Required", close: null });
+  });
+
+  test("an item of a type the project does not list cannot be checked", async () => {
+    await expect(new AdoBoard(boardWith("To Do", "fusion", "Task").runner).checkMoves(plain(), SRC, "1001")).rejects.toThrow("does not list");
   });
 });

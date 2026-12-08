@@ -75,6 +75,15 @@ Copilot review, the dashboard asks a person what to do.
 A project with no `.agent-dev.toml` loads, but it lists no work item types, so
 nothing is worked. `doctor` warns about it.
 
+**agent-dev needs no script of the project's.** A board that refuses a move
+until some fields are filled gets them from the project file: `fill_if_empty`
+on the claim (only where a person left a field empty), `set` and
+`set_if_tests` on the close, with `{pr}`, `{dev_lines}` and `{test_lines}`
+worked out from the merged PR, counted by `[close] test_files`. A PR that
+closes unmerged moves its item to `removed`. `init` writes the project file,
+the review criteria file it names, and keeps `.agent-dev/` and `.worktrees/`
+out of git; `check-board` then tells you which fields the board still wants.
+
 **Work item types are a list.** Each `[[types]]` entry names one board type
 and its stages: `not_ready`, `ready`, `claimed`, `done` and `removed`. A type
 that isn't listed is never worked. To add a type, add an entry.
@@ -122,6 +131,7 @@ session in the project's checkout, inside a herdr pane:
 | `work --repo ID` | one run: sweep, drive every PR, merge what the gate allows, start reviews, top up items, promote one when on |
 | `status`, `board` | the report; the dashboard's JSON |
 | `sweep [--force]` | clear finished slots; `--force` hands back every lost one |
+| `check-board [--repo ID] [--item ID]` | asks the board, writing nothing, whether a claim and a close would be accepted, and names any field it still wants |
 | `reconcile [--apply]` | recover slots whose pane is gone, only where nothing can be lost |
 | `decisions`, `answer REPO ID TEXT` | list what waits on a person; answer one |
 | `pause`, `resume`, `seats`, `start`, `release N` | as in the table above; `release` drops a row by hand |

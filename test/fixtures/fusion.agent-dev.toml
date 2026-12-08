@@ -1,11 +1,12 @@
-# GSSP-CL-fusion's .harness.toml, as agent-dev's project file. Test data only.
+# GSSP-CL-fusion's rules as agent-dev's project file. The claim and close
+# fields are the ones .claude/scripts/claim.py and close.py write today
+# (measured against the board's rules on 2026-09-21; AB#4214683 for the AI
+# fields), so agent-dev needs neither script. Test data until fusion adopts it.
 criteria       = ".claude/review-criteria.md"
 assignee       = "me"
 decision_tag   = "needs-decision"
 merge_method   = "merge"
 delete_branch  = false
-claim_command  = ["python", ".claude/scripts/claim.py", "{id}"]
-close_command  = ["python", ".claude/scripts/close.py", "{id}", "{pr}"]
 
 [gates]
 lint  = "npm run lint"
@@ -19,18 +20,77 @@ priority_field     = "Microsoft.VSTS.Common.BacklogPriority"
 release_date_first = true
 release_date_field = "Microsoft.VSTS.Scheduling.TargetDate"
 
+# A test file, for the AI line counts: close.py's own rule.
+[close]
+test_files = ["**/*.test.ts", "e2e/**", "**/test_*.py"]
+
 [[types]]
 name      = "Product Backlog Item"
 not_ready = { state = "New" }
 ready     = { state = "Committed" }
-claimed   = { state = "In Progress" }
-done      = { state = "Done" }
 removed   = { state = "Removed" }
+
+  [types.claimed]
+  state = "In Progress"
+  # ADO refuses In Progress while one of these is empty.
+  [types.claimed.fill_if_empty]
+  "Microsoft.VSTS.Scheduling.Effort" = "1"                       # "not estimated"
+  "Custom.CountryPicklist"           = "All Countries"
+  "Custom.LOBPicklist"               = "Lifestyle-All Connected Living Products"
+  "Microsoft.VSTS.Common.ValueArea"  = "Business"
+  "Microsoft.VSTS.Common.Priority"   = "2"
+
+  [types.done]
+  state = "Done"
+  # ADO refuses Done until the AI-usage fields are filled.
+  [types.done.set]
+  "Custom.AI_Usage"                   = "Yes"
+  "Custom.AI_Used_Developer"          = "Yes"
+  "Custom.AI_Used_Manual_QA"          = "No"
+  "Custom.AI_Coding_Assistant_Dev"    = "Claude"
+  "Custom.AI_Lines_Generated_Dev"     = "{dev_lines}"
+  "Custom.AI_Lines_Committed_Dev"     = "{dev_lines}"
+  "Custom.AI_Lines_Developed_Dev"     = "{dev_lines}"
+  "Custom.AI_Additional_Comments_Dev" = "Lines added by PR #{pr}; generated = committed = developed by convention."
+  "Custom.AI_Used_QA_Automation"      = "No"
+  [types.done.set_if_tests]
+  "Custom.AI_Used_QA_Automation"                 = "Yes"
+  "Custom.AI_Coding_Assistant_Used_QA_Automation" = "Claude"
+  "Custom.AI_Lines_Generated_QA_Automation"       = "{test_lines}"
+  "Custom.AI_Lines_Committed_QA_Automation"       = "{test_lines}"
+  "Custom.AI_Lines_Devloped_QA_Automation"        = "{test_lines}"   # misspelled in ADO, on purpose
 
 [[types]]
 name      = "Bug"
 not_ready = { state = "New" }
 ready     = { state = "Committed" }
-claimed   = { state = "In Progress" }
-done      = { state = "Done" }
 removed   = { state = "Removed" }
+
+  [types.claimed]
+  state = "In Progress"
+  [types.claimed.fill_if_empty]
+  "Microsoft.VSTS.Scheduling.Effort" = "1"
+  "Custom.CountryPicklist"           = "All Countries"
+  "Custom.LOBPicklist"               = "Lifestyle-All Connected Living Products"
+  "Custom.BugIdentified"             = "1. Before project implementation"
+  "Microsoft.VSTS.Common.ValueArea"  = "Business"
+
+  [types.done]
+  state = "Done"
+  [types.done.set]
+  "Custom.AI_Usage"                   = "Yes"
+  "Custom.AI_Used_Developer"          = "Yes"
+  "Custom.AI_Used_Manual_QA"          = "No"
+  "Custom.AI_Coding_Assistant_Dev"    = "Claude"
+  "Custom.AI_Lines_Generated_Dev"     = "{dev_lines}"
+  "Custom.AI_Lines_Committed_Dev"     = "{dev_lines}"
+  "Custom.AI_Lines_Developed_Dev"     = "{dev_lines}"
+  "Custom.AI_Additional_Comments_Dev" = "Lines added by PR #{pr}; generated = committed = developed by convention."
+  "Custom.AI_Used_QA_Automation"      = "No"
+  "Custom.RootCauseCategory"          = "Code"
+  [types.done.set_if_tests]
+  "Custom.AI_Used_QA_Automation"                 = "Yes"
+  "Custom.AI_Coding_Assistant_Used_QA_Automation" = "Claude"
+  "Custom.AI_Lines_Generated_QA_Automation"       = "{test_lines}"
+  "Custom.AI_Lines_Committed_QA_Automation"       = "{test_lines}"
+  "Custom.AI_Lines_Devloped_QA_Automation"        = "{test_lines}"

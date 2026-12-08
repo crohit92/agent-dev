@@ -9,6 +9,7 @@ import { resolve } from "node:path";
 import type { Source, RepoConfig } from "../config/schema.ts";
 import { DRIVE, mergeCheck, mergeFlags, TERMINAL, trim, type MergeCheck, type Note } from "../prs/merge-gate.ts";
 import { ACTIVE, DONE, ISSUE, outcomePath, PASSIVE, REVIEW, type Slot } from "../state/slots.ts";
+import { closeInfo } from "./close-info.ts";
 import { dispatchOne, home, itemRefFor } from "./dispatch.ts";
 import type { Env } from "./env.ts";
 import { canHandBack, FINAL, HUMAN_FIRST, outcomePr, readOutcome, READY_TO_MERGE, status, type Outcome } from "./outcome.ts";
@@ -164,7 +165,7 @@ export async function sweepSlot(env: Env, repo: RepoConfig, slot: Slot, board: B
     const src = slot.origin as Source;
     const b = env.boardFor(src);
     try {
-      if (board === "close") await b.close(repo, src, slot.jobId, outcomePr(env, slot, readOutcome(slot)));
+      if (board === "close") await b.close(repo, src, slot.jobId, await closeInfo(env, repo, outcomePr(env, slot, readOutcome(slot))));
       else if (board === "failed") {
         const why = String(readOutcome(slot)?.detail ?? "") || "no reason given";
         // No decision tag: the item stays claimed. Back in ready, untagged, it would fail again every run.

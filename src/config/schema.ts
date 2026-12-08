@@ -25,10 +25,35 @@ export const FORBIDDEN_ARGS = ["--permission-mode", "--dangerously-skip-permissi
 // ---------------------------------------------------------------- project file
 
 /** One board stage of a work item type: its state, and optionally a tag it must or must not carry. */
+/** What agent-dev fills in from the merged PR, wherever a field value names it. */
+export const PLACEHOLDERS = ["pr", "dev_lines", "test_lines", "lines"] as const;
+const PLACEHOLDER = /\{([^{}]*)\}/g;
+
+const FieldValue = z.union([z.string(), z.number(), z.boolean()], { error: "must be text, a number, or true or false" }).superRefine((v, ctx) => {
+  if (typeof v !== "string") return;
+  for (const m of v.matchAll(PLACEHOLDER)) {
+    if (!(PLACEHOLDERS as readonly string[]).includes(m[1]!)) {
+      ctx.addIssue({ code: "custom", message: `uses {${m[1]}}, which is not one of ${PLACEHOLDERS.map((p) => `{${p}}`).join(", ")}` });
+    }
+  }
+});
+
+/** Board field reference names, such as Custom.AI_Usage or Microsoft.VSTS.Scheduling.Effort. */
+const Fields = z.record(
+  z.string().regex(/^[A-Za-z][\w]*(\.[A-Za-z_][\w]*)+$/, { error: (iss) => `has a field name ${JSON.stringify(iss.input)} that is not a reference name like Custom.AI_Usage` }),
+  FieldValue,
+);
+
 export const Stage = z.strictObject({
   state: z.string().min(1, { error: "must be a state name" }),
   tag: z.string().min(1).optional(),
   no_tag: z.string().min(1).optional(),
+  // Filled when the item moves here, only where the field is empty: a value a person set is never touched.
+  fill_if_empty: Fields.optional(),
+  // Set when the item moves here, whatever was there.
+  set: Fields.optional(),
+  // Set too, only when the PR added lines in test files.
+  set_if_tests: Fields.optional(),
 });
 export type Stage = z.infer<typeof Stage>;
 
@@ -76,6 +101,8 @@ export const PROJECT_DEFAULTS = {
   // long without that review, the dashboard asks a person what to do.
   require_copilot: true,
   copilot_wait_minutes: 30,
+  // How the close counts the PR's added lines: a file matching one of these is a test file.
+  close: { test_files: [] as string[] },
   claim_command: [] as string[], // the repo's own claim, `{id}` = the item; exit 3 = someone else got it
   close_command: [] as string[], // the repo's own close, `{id}` and `{pr}`
 };
@@ -175,6 +202,7 @@ export const RepoConfig = z.strictObject({
   delete_branch: z.boolean({ error: "must be true or false" }),
   require_copilot: z.boolean({ error: "must be true or false" }),
   copilot_wait_minutes: count(1),
+  close: z.strictObject({ test_files: z.array(z.string().min(1), { error: "must be a list of file patterns" }).default([]) }, { error: "must be a table" }),
   claim_command: z.array(z.string()),
   close_command: z.array(z.string()),
   // both: personal on/off and model, project rules
