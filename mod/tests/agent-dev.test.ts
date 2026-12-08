@@ -241,7 +241,7 @@ test('work exit 2 toasts its first stderr line', async ($, on) => {
 
 test('an unknown argument, or extra words after a verb, answers with the usage', async ($, on) => {
   const w = world(on)
-  const usage = 'usage: /agent-dev [start|stop|decisions|pause [reason]|resume|seats [work N] [review N]|seats reset|init [flags]]'
+  const usage = 'usage: /agent-dev [start|stop|decisions|pause [reason]|resume|seats [work N] [review N]|seats reset|init [flags]|check-board [--item ID]]'
   expect((await $.command.run({ command: 'agent-dev', args: 'go' })).text).toBe(usage)
   expect((await $.command.run({ command: 'agent-dev', args: 'resume extra' })).text).toBe(usage)
   expect((await $.command.run({ command: 'agent-dev', args: 'decisions extra' })).text).toBe(usage)
@@ -386,6 +386,20 @@ test('/agent-dev seats passes each word as its own argument, then refreshes stat
     .toEqual(['bun', 'src/cli.ts', 'seats', '--path', ROOT, 'work', '3', 'review', '0'])
   const verbs = w.calls.map(c => c.argv[2])
   expect(verbs.lastIndexOf('status')).toBeGreaterThan(verbs.indexOf('seats'))
+})
+
+test('/agent-dev check-board checks this repo and shows every line, a refusal included', async ($, on) => {
+  const out = 'web: Bug WEB-7: claim ok, close ok\nweb: Product Backlog Item WEB-9: claim ok, close REFUSED (Custom.Effort is required)\n'
+  const w = world(on, { exit: { 'check-board': 1 }, out: { 'check-board': out } })
+  expect((await $.command.run({ command: 'agent-dev', args: 'check-board --item 9' })).text).toBe(out.trim())
+  expect(w.calls.find(c => c.argv[2] === 'check-board')?.argv)
+    .toEqual(['bun', 'src/cli.ts', 'check-board', '--path', ROOT, '--item', '9'])
+})
+
+test('/agent-dev check-board that cannot read the board says why', async ($, on) => {
+  world(on, { exit: { 'check-board': 2 }, err: { 'check-board': 'check-board could not read the board: az exited 1\nmore' } })
+  expect((await $.command.run({ command: 'agent-dev', args: 'check-board' })).text)
+    .toBe('agent-dev check-board failed: check-board could not read the board: az exited 1')
 })
 
 test('/agent-dev seats with no words shows every line it prints', async ($, on) => {

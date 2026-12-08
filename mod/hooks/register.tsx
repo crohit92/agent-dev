@@ -4,7 +4,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { AgentDevBoard, AgentDevDecision, AgentDevRun, AgentDevSlot } from '../types'
 
 const PANE = 'agent-dev'
-const VERBS = '[start|stop|decisions|pause [reason]|resume|seats [work N] [review N]|seats reset|init [flags]]'
+const VERBS = '[start|stop|decisions|pause [reason]|resume|seats [work N] [review N]|seats reset|init [flags]|check-board [--item ID]]'
 const MIN = 60 * 1000
 // user.toml's default `loop_minutes`, for when `agent-dev start` cannot say.
 const DEFAULT_MINUTES = 10
@@ -334,6 +334,7 @@ export const register: Register = on => {
       description: 'agent-dev: open the dashboard; start or stop running `work` every loop_minutes (default 10); '
         + 'pause or resume new claims for this repo; show or set its work and review seats (0 = off); '
         + 'init: add this repo to user.toml and write it a starter .agent-dev.toml; '
+        + 'check-board: ask the board, changing nothing, whether a claim and a close would be accepted; '
         + 'decisions: ask each pending decision in turn',
       argumentHint: VERBS,
     })
@@ -349,7 +350,7 @@ export const register: Register = on => {
   on('command.run', { command: 'agent-dev' }, async ($, e) => {
     const [verb = '', ...rest] = (e.args ?? '').trim().split(/\s+/)   // a plugin's `$.command.run` may leave args out
     const usage = { text: `usage: /agent-dev ${VERBS}` }
-    if (rest.length && !['pause', 'seats', 'init'].includes(verb)) return usage
+    if (rest.length && !['pause', 'seats', 'init', 'check-board'].includes(verb)) return usage
     switch (verb) {
       case 'decisions':
         return { text: await askDecisions($) }
@@ -398,6 +399,13 @@ export const register: Register = on => {
         return { text: r.exitCode === 0 || r.exitCode === 1
           ? r.stdout.trim()
           : `agent-dev init failed: ${firstLine(r.stderr) || `exit ${r.exitCode}`}` }
+      }
+      case 'check-board': {
+        // Reads the board only; exit 1 means it refused a move, and the lines say which.
+        const r = await mine($, 'check-board', rest)
+        return { text: r.exitCode === 0 || r.exitCode === 1
+          ? `${r.stdout}${r.stderr}`.trim()
+          : `agent-dev check-board failed: ${firstLine(r.stderr) || `exit ${r.exitCode}`}` }
       }
       default:
         return usage
