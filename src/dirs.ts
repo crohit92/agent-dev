@@ -16,7 +16,8 @@ import { run, type Runner } from "./util/run.ts";
 export const PLUGIN_ID = "agent-dev";
 export const POINTER = "state-dir.txt";
 export const USER_FILE = "user.toml";
-export const RECORD_HINT = `run \`herdr plugin action invoke status --plugin ${PLUGIN_ID}\` once to record it`;
+export const RECORD_ACTION = ["herdr", "plugin", "action", "invoke", "setup", "--plugin", PLUGIN_ID];
+export const RECORD_HINT = `run \`${RECORD_ACTION.join(" ")}\` once to record it`;
 
 type Env = Record<string, string | undefined>;
 
@@ -35,17 +36,31 @@ export async function configDir(env: Env = process.env, runner: Runner = run): P
   return out;
 }
 
-export async function stateDir(env: Env = process.env, runner: Runner = run): Promise<string> {
+function readPointer(pointer: string): string {
+  try {
+    return readFileSync(pointer, "utf8").trim();
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return "";
+    throw new ConfigError(`HERDR_PLUGIN_STATE_DIR is unset and ${pointer} is unreadable: ${(err as Error).message}`);
+  }
+}
+
+/** With no pointer yet, herdr is asked to run setup, which records it; `invoke` only starts it, so this waits up to 10s. */
+export async function stateDir(env: Env = process.env, runner: Runner = run, wait: (ms: number) => Promise<unknown> = Bun.sleep): Promise<string> {
   const set = env.HERDR_PLUGIN_STATE_DIR;
   if (set) return set;
   const pointer = join(await configDir(env, runner), POINTER);
-  let recorded = "";
+  let recorded = readPointer(pointer);
+  if (recorded) return recorded;
+  let started = false;
   try {
-    recorded = readFileSync(pointer, "utf8").trim();
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
-      throw new ConfigError(`HERDR_PLUGIN_STATE_DIR is unset and ${pointer} is unreadable: ${(err as Error).message}`);
-    }
+    started = (await runner(RECORD_ACTION, { timeoutMs: 30_000 })).code === 0;
+  } catch {
+    started = false; // no herdr server to ask: the error below says what to run
+  }
+  for (let i = 0; started && !recorded && i < 40; i++) {
+    await wait(250);
+    recorded = readPointer(pointer);
   }
   if (!recorded) throw new ConfigError(`HERDR_PLUGIN_STATE_DIR is unset and ${pointer} is missing: ${RECORD_HINT}`);
   return recorded;

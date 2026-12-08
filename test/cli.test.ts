@@ -35,7 +35,7 @@ describe("the herdr manifest", () => {
     type Cmd = Array<{ command: string[] }>;
     const doc = Bun.TOML.parse(await Bun.file(`${import.meta.dir}/../herdr-plugin.toml`).text()) as { id: string; build: Cmd; startup: Cmd; actions: Cmd; events: Cmd };
     expect(doc.id).toBe("agent-dev");
-    expect(doc.build.map((b) => b.command)).toEqual([["bun", "install", "--production"]]);
+    expect(doc.build.map((b) => b.command)).toEqual([["bun", "install", "--production"], ["bun", "src/cli.ts", "setup", "--install"]]);
     expect(doc.startup.map((s) => s.command)).toEqual([["bun", "src/cli.ts", "setup"]]);
     for (const a of [...doc.startup, ...doc.actions, ...doc.events]) {
       expect(a.command.slice(0, 2)).toEqual(["bun", "src/cli.ts"]);

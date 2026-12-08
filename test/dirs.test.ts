@@ -59,11 +59,41 @@ describe("resolve", () => {
     expect(await stateDir({ HERDR_PLUGIN_CONFIG_DIR: cfg }, noHerdr)).toBe(state);
   });
 
-  test("a missing pointer says how to record it", async () => {
+  test("a missing pointer: herdr runs setup, which records it, and the wait ends there", async () => {
+    const { cfg, state } = dirs();
+    mkdirSync(cfg, { recursive: true });
+    const calls: string[][] = [];
+    const herdr: Runner = async (argv) => {
+      calls.push(argv);
+      return { code: 0, stdout: "{}", stderr: "" };
+    };
+    let waits = 0;
+    const wait = async () => {
+      if (++waits === 3) writeFileSync(join(cfg, "state-dir.txt"), state);
+    };
+    expect(await stateDir({ HERDR_PLUGIN_CONFIG_DIR: cfg }, herdr, wait)).toBe(state);
+    expect(calls).toEqual([["herdr", "plugin", "action", "invoke", "setup", "--plugin", "agent-dev"]]);
+    expect(waits).toBe(3);
+  });
+
+  test("a pointer still missing after herdr ran setup says how to record it", async () => {
     const { cfg } = dirs();
-    await expect(stateDir({ HERDR_PLUGIN_CONFIG_DIR: cfg }, noHerdr)).rejects.toThrow(
-      "herdr plugin action invoke status --plugin agent-dev",
+    let waits = 0;
+    await expect(stateDir({ HERDR_PLUGIN_CONFIG_DIR: cfg }, herdrSays("{}"), async () => void waits++)).rejects.toThrow(
+      "herdr plugin action invoke setup --plugin agent-dev",
     );
+    expect(waits).toBe(40);
+  });
+
+  test("with no herdr to ask, a missing pointer fails at once, saying how to record it", async () => {
+    const { cfg } = dirs();
+    let waits = 0;
+    for (const r of [noHerdr, herdrSays("", 1)]) {
+      await expect(stateDir({ HERDR_PLUGIN_CONFIG_DIR: cfg }, r, async () => void waits++)).rejects.toThrow(
+        "herdr plugin action invoke setup --plugin agent-dev",
+      );
+    }
+    expect(waits).toBe(0);
   });
 });
 

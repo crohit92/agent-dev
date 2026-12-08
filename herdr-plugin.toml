@@ -8,6 +8,11 @@ platforms = ["windows", "macos", "linux"]
 [[build]]
 command = ["bun", "install", "--production"]
 
+# Links /agent-dev into Claude Code and writes a starter user.toml as part of the
+# install, so nothing waits for a herdr restart. Never fails the install.
+[[build]]
+command = ["bun", "src/cli.ts", "setup", "--install"]
+
 # Safe to repeat: links /agent-dev only when the link is missing or stale, writes
 # user.toml only when there is none, and records the state folder.
 [[startup]]

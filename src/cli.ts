@@ -56,15 +56,24 @@ export const COMMANDS: Record<string, Command> = {
     return m.cmdMergeCheck(argv, await m.realMergeCheckDeps());
   },
   setup: async (argv) => {
-    if (argv.length) {
-      console.error("usage: agent-dev setup");
+    const install = argv[0] === "--install";
+    if (argv.length > (install ? 1 : 0)) {
+      console.error("usage: agent-dev setup [--install]");
       return 2;
     }
     const [{ cmdDoctor }, s, { userConfigPath }, { join }] = await Promise.all([import("./doctor.ts"), import("./setup.ts"), import("./dirs.ts"), import("node:path")]);
     const tools = await cmdDoctor([]);
     const linked = s.linkMod(join(import.meta.dir, "..", "mod"), join(s.skillsHome(), "agent-dev"));
     console.log(linked);
-    console.log(s.writeUserConfig(await userConfigPath()));
+    try {
+      console.log(s.writeUserConfig(await userConfigPath()));
+    } catch (err) {
+      if (!install) throw err;
+      console.log(`skipped  user.toml: ${(err as Error).message}; the next herdr start writes it`);
+    }
+    // --install is herdr's build step: a failure there cancels the install, and a tool
+    // signed in later is caught by doctor at the next start. So it only reports.
+    if (install) return 0;
     return tools === 0 && !linked.startsWith("skipped") ? 0 : 1;
   },
   init: async (argv) => {
