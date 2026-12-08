@@ -38,7 +38,7 @@ describe("resolve", () => {
     const herdr = herdrSays(`${cfg}\r\n`);
     expect(await configDir({}, herdr)).toBe(cfg);
     expect(herdr.calls).toEqual([["herdr", "plugin", "config-dir", "agent-dev"]]);
-    expect(await userConfigPath({}, herdrSays(cfg))).toBe(join(cfg, "harness.toml"));
+    expect(await userConfigPath({}, herdrSays(cfg))).toBe(join(cfg, "user.toml"));
   });
 
   test("herdr failing, exiting non-zero or printing nothing is a config error", async () => {

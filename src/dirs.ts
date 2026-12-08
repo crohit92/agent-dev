@@ -15,7 +15,7 @@ import { run, type Runner } from "./util/run.ts";
 
 export const PLUGIN_ID = "agent-dev";
 export const POINTER = "state-dir.txt";
-export const USER_FILE = "harness.toml";
+export const USER_FILE = "user.toml";
 export const RECORD_HINT = `run \`herdr plugin action invoke status --plugin ${PLUGIN_ID}\` once to record it`;
 
 type Env = Record<string, string | undefined>;

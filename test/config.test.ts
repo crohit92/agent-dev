@@ -24,7 +24,7 @@ path = "C:/repos/r"
 
 /** Loads a personal file (TOML text) over a project file (TOML text). */
 function loadWith(user: string, project = "") {
-  return parse(toml(user), "harness.toml", () => toml(project));
+  return parse(toml(user), "user.toml", () => toml(project));
 }
 
 function fails(user: string, project: string, ...parts: string[]): void {
@@ -40,7 +40,7 @@ function fails(user: string, project: string, ...parts: string[]): void {
 
 describe("shipped examples", () => {
   test("the personal example loads over the project example", () => {
-    const repos = load(join(ROOT, "examples/harness.example.toml"), () =>
+    const repos = load(join(ROOT, "examples/user.example.toml"), () =>
       Bun.TOML.parse(readFileSync(join(ROOT, "examples/project.example.toml"), "utf8")) as Record<string, unknown>,
     );
     expect(repos.map((r) => r.id)).toEqual(["example"]);
@@ -71,7 +71,7 @@ workspace = "GSSP Fusion"
   [repo.pick]
   agent = true
 `;
-    const [r] = parse(toml(user), "harness.toml", readProjectFile);
+    const [r] = parse(toml(user), "user.toml", readProjectFile);
     expect(r!.source[0]!.tag).toBe("fusion");
     expect(r!.merge_method).toBe("merge");
     expect(r!.delete_branch).toBe(false);
@@ -156,7 +156,7 @@ describe("pick is split by sub-key", () => {
   });
 
   test("the project file cannot switch the agent on", () => {
-    fails(REPO, `[pick]\nagent = true`, "'pick.agent'", "harness.toml");
+    fails(REPO, `[pick]\nagent = true`, "'pick.agent'", "user.toml");
   });
 
   test("unknown pick keys are rejected in either file", () => {
@@ -294,9 +294,9 @@ describe("loud failure", () => {
   });
 
   test("bad TOML names the file", () => {
-    const f = join(tmp(), "harness.toml");
+    const f = join(tmp(), "user.toml");
     writeFileSync(f, "[[repo]\nid = ");
-    expect(() => load(f)).toThrow(/could not parse .*harness\.toml/);
+    expect(() => load(f)).toThrow(/could not parse .*user\.toml/);
   });
 
   test("a repo missing id or path names the key", () => {
@@ -380,7 +380,7 @@ describe("repos are found by path", () => {
     for (const d of [a, nested, join(a, ".worktrees", "issue-1")]) mkdirSync(d, { recursive: true });
     const repos = parse(
       toml(`[[repo]]\nid = "a"\npath = "${a.replace(/\\/g, "/")}"\n[[repo]]\nid = "inner"\npath = "${nested.replace(/\\/g, "/")}"`),
-      "harness.toml",
+      "user.toml",
       () => ({}),
     );
     expect(repoAt(repos, a).id).toBe("a");
@@ -393,7 +393,7 @@ describe("repos are found by path", () => {
 
   test("a repo with no project file loads on the defaults", () => {
     const dir = tmp();
-    const [r] = parse(toml(`[[repo]]\nid = "x"\npath = "${dir.replace(/\\/g, "/")}"`), "harness.toml", readProjectFile);
+    const [r] = parse(toml(`[[repo]]\nid = "x"\npath = "${dir.replace(/\\/g, "/")}"`), "user.toml", readProjectFile);
     expect(r!.types).toEqual([]);
   });
 });

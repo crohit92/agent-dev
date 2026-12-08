@@ -26,43 +26,51 @@ the pull request merges.
 | herdr | the panes workers run in | |
 | claude | Claude Code runs every worker | |
 
-Then, in this folder:
+Then install the plugin and restart herdr once:
+
+```bash
+herdr plugin install crohit92/agent-dev
+```
+
+Installing runs `bun install --production`. After that, `setup` runs by itself
+each time the herdr server starts. It does three things, and repeating them is
+safe:
+
+- runs `doctor` to check the tools above;
+- links `~/.claude/skills/agent-dev` to the `mod/` folder, so the `/agent-dev`
+  command is in every Claude Code session;
+- writes a starter `user.toml` in the herdr config folder when there is none,
+  and records where agent-dev keeps its state.
+
+herdr runs setup when its server starts, not when a plugin is installed, so
+restart herdr once after installing. Then restart any open Claude Code session
+for `/agent-dev` to appear.
+
+**Working from a local checkout** (`herdr plugin link`) runs neither step, so
+run them yourself in this folder:
 
 ```bash
 bun install
-bun src/cli.ts setup
+herdr plugin action invoke setup --plugin agent-dev
 ```
 
-`setup` does three things: runs `doctor` to check all required tools, creates
-a symlink from `~/.claude/skills/agent-dev` to the `mod/` folder so the
-`/agent-dev` command is available in every Claude Code session, and writes a
-starter `harness.toml` in the herdr config folder if one does not exist yet.
-
-Run it once per machine. After it finishes, restart any open Claude Code
-session for `/agent-dev` to appear.
+Run setup through herdr rather than as `bun src/cli.ts setup`: only herdr can
+tell agent-dev where its state folder is. Run directly, `/agent-dev` shows an
+error that `state-dir.txt` is missing until herdr has run setup once.
 
 To verify it worked:
 
 ```bash
 ls ~/.claude/skills/agent-dev          # should be a symlink to this folder's mod/
 herdr plugin config-dir agent-dev      # prints the config folder
-ls "$(herdr plugin config-dir agent-dev)/harness.toml"   # should exist
+ls "$(herdr plugin config-dir agent-dev)/user.toml"   # should exist
 ```
 
 `doctor` names anything still missing. Each worker runs behind hooks that are
 Bun commands, and Claude Code lets a tool call through when a hook cannot
 start. So agent-dev runs `doctor` before it starts any worker, and refuses to
-start one on a machine that fails it.
-
-You can also trigger setup from herdr without opening a terminal:
-
-```bash
-herdr plugin action invoke setup --plugin agent-dev
-```
-
-This runs the same `bun src/cli.ts setup` command. The JSON it returns
-describes the action that ran; check the locations above to confirm the files
-are in place.
+start one on a machine that fails it. Setup's output, including what `doctor`
+found, is in `herdr plugin log list --plugin agent-dev`.
 
 ## Two config files
 
@@ -73,13 +81,13 @@ choose a person's seat count.
 
 | File | Where | Holds |
 |---|---|---|
-| `harness.toml` (personal) | the folder `herdr plugin config-dir agent-dev` prints | your repos and paths, seats, loop timing, ports, the board you read and its tag, the review repo, and whether the promoting agent runs for you |
+| `user.toml` (personal) | the folder `herdr plugin config-dir agent-dev` prints | your repos and paths, seats, loop timing, ports, the board you read and its tag, the review repo, and whether the promoting agent runs for you |
 | `.agent-dev.toml` (project) | the root of each target project, committed | work item types and their states, how the next item is chosen, review criteria, merge rules, gates, claim and close commands |
 
 ### Set up your personal file
 
-Copy [`examples/harness.example.toml`](examples/harness.example.toml) to the
-config folder as `harness.toml`, then replace the example repo with yours.
+Copy [`examples/user.example.toml`](examples/user.example.toml) to the
+config folder as `user.toml`, then replace the example repo with yours.
 
 ### Add a project file to each target project
 
@@ -109,7 +117,7 @@ and its stages: `not_ready`, `ready`, `claimed`, `done` and `removed`. A type
 that isn't listed is never worked. To add a type, add an entry.
 
 **The promoting agent** is switched on per person (`[repo.pick] agent = true`
-in `harness.toml`, which `init --pick-agent` writes for a new repo). How it chooses is set per project (`[pick]` in
+in `user.toml`, which `init --pick-agent` writes for a new repo). How it chooses is set per project (`[pick]` in
 `.agent-dev.toml`), so everyone on a project gets the same order:
 
 1. Earliest release date, when `release_date_first` is on. Items with no date go last.
@@ -127,12 +135,12 @@ An item can be promoted only when all of these are true:
 
 ## Use it from Claude Code
 
-`bun src/cli.ts setup` links the `/agent-dev` command into Claude Code. In a
+Setup links the `/agent-dev` command into Claude Code. In a
 session in the project's checkout, inside a herdr pane:
 
 | Command | Does |
 |---|---|
-| `/agent-dev init --ado-org URL --ado-project NAME [--ado-tag TAG] [--pick-agent]` | adds this checkout to your harness.toml, and writes a starter `.agent-dev.toml` if the project has none; `--pick-agent` switches the promoting agent on for it |
+| `/agent-dev init --ado-org URL --ado-project NAME [--ado-tag TAG] [--pick-agent]` | adds this checkout to your user.toml, and writes a starter `.agent-dev.toml` if the project has none; `--pick-agent` switches the promoting agent on for it |
 | `/agent-dev start` | new workers open in this herdr workspace; runs `work` now and every `loop_minutes` |
 | `/agent-dev stop` | stops this session's timer; a freed seat still starts `work` |
 | `/agent-dev` | opens the dashboard: one block per worker, the merge gate's wait, decisions with an answer box, the report |
@@ -155,7 +163,7 @@ session in the project's checkout, inside a herdr pane:
 | `reconcile [--apply]` | recover slots whose pane is gone, only where nothing can be lost |
 | `decisions`, `answer REPO ID TEXT` | list what waits on a person; answer one |
 | `pause`, `resume`, `seats`, `start`, `release N` | as in the table above; `release` drops a row by hand |
-| `setup`, `init` | once per machine; once per repo |
+| `setup`, `init` | herdr runs setup each time its server starts; init once per repo |
 | `hook EVENT`, `reap` | run by Claude Code and herdr, not by people |
 
 Each is `bun src/cli.ts <command>`. Exit codes: `0` done, `1` nothing to do or

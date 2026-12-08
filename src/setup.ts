@@ -1,10 +1,10 @@
 // `setup` (once per machine) and `init` (once per repo).
 //
 // setup: checks the tools (doctor), links mod/ into Claude Code's skills
-// folder so /agent-dev resolves in every session, and writes harness.toml
+// folder so /agent-dev resolves in every session, and writes user.toml
 // from the example when there is none. An existing file or folder is never touched.
 //
-// init: appends a [[repo]] entry for a checkout to harness.toml, from what
+// init: appends a [[repo]] entry for a checkout to user.toml, from what
 // git already knows (the main checkout, the GitHub repo of origin) plus the
 // Azure DevOps board flags. It writes a starter .agent-dev.toml at the root
 // when the project has none. Everything is checked to load before anything is written.
@@ -15,7 +15,7 @@ import { basename, dirname, join } from "node:path";
 import { ConfigError, parse, PROJECT_FILE, readProjectFile, samePath } from "./config/load.ts";
 import { git, ROOT } from "./engine/env.ts";
 
-export const EXAMPLE_USER = join(ROOT, "examples", "harness.example.toml");
+export const EXAMPLE_USER = join(ROOT, "examples", "user.example.toml");
 export const EXAMPLE_PROJECT = join(ROOT, "examples", "project.example.toml");
 export const EXAMPLE_CRITERIA = join(ROOT, "examples", "review-criteria.example.md");
 
@@ -52,6 +52,12 @@ export function linkMod(target: string, path: string): string {
 
 export function writeUserConfig(path: string): string {
   if (existsSync(path)) return `ok       ${path} (yours; setup never overwrites it)`;
+  // The personal file's name before user.toml: moved, so its settings carry over.
+  const old = join(dirname(path), "harness.toml");
+  if (existsSync(old)) {
+    renameSync(old, path);
+    return `renamed  ${old} -> ${path}`;
+  }
   mkdirSync(dirname(path), { recursive: true });
   copyFileSync(EXAMPLE_USER, path);
   return `wrote    ${path}: replace its example repo with yours, or run /agent-dev init in each checkout`;
@@ -152,7 +158,7 @@ async function projectFiles(root: string, starter: string | null): Promise<strin
   return out;
 }
 
-/** `init`: 0 the repo is in harness.toml and has a project file; 1 origin already has one (pull it). */
+/** `init`: 0 the repo is in user.toml and has a project file; 1 origin already has one (pull it). */
 export async function initRepo(opts: Record<string, string>, userPath: string, say: (l: string) => void): Promise<number> {
   const root = await mainCheckout(opts.path!);
   const remote = await gitOut(root, ["remote", "get-url", "origin"]);

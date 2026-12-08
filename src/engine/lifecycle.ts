@@ -544,8 +544,8 @@ export async function cmdSeats(env: Env, repos: RepoConfig[], rest: string[]): P
   for (const repo of repos) {
     const own = env.state.seats(repo.id);
     const eff = { ...repo, ...own };
-    const src = (k: "cap" | "review_cap") => (k in own ? "seats" : "harness.toml");
-    env.say(`${repo.id}: work ${eff.cap} (${src("cap")}), review ${eff.review_cap} (${src("review_cap")}); total ${repo.ceiling} (harness.toml)${note}`);
+    const src = (k: "cap" | "review_cap") => (k in own ? "seats" : "user.toml");
+    env.say(`${repo.id}: work ${eff.cap} (${src("cap")}), review ${eff.review_cap} (${src("review_cap")}); total ${repo.ceiling} (user.toml)${note}`);
   }
   return 0;
 }

@@ -9,7 +9,7 @@
 //   hook EVENT             a Claude Code hook: JSON in on stdin, JSON out
 //   work, sweep, status, board, pause, resume, seats, start, reap, release,
 //   reconcile, decisions, answer, check-board   the engine (README has each one)
-//   setup                  once per machine: tools, the /agent-dev link, harness.toml
+//   setup                  once per machine: tools, the /agent-dev link, user.toml
 //   init --path DIR ...    once per repo: its [[repo]] entry and a starter .agent-dev.toml
 //
 // Exit codes: 0 done, 1 done with nothing to do or a check failed, 2 the tool

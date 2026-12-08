@@ -93,7 +93,7 @@ export async function doctor(deps: DoctorDeps): Promise<Line[]> {
     return lines;
   }
   if (!deps.exists(path)) {
-    lines.push({ status: "missing", text: `personal config ${path}: copy examples/harness.example.toml there` });
+    lines.push({ status: "missing", text: `personal config ${path}: copy examples/user.example.toml there` });
     return lines;
   }
   let repos: RepoConfig[];

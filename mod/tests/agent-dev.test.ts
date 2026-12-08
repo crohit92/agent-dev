@@ -379,7 +379,7 @@ test('/agent-dev pause exit 2 answers with its first stderr line', async ($, on)
 })
 
 test('/agent-dev seats passes each word as its own argument, then refreshes status', async ($, on) => {
-  const line = 'web: work 3 (seats), review 0 (seats); total 8 (harness.toml); filling the new seats now'
+  const line = 'web: work 3 (seats), review 0 (seats); total 8 (user.toml); filling the new seats now'
   const w = world(on, { out: { seats: `${line}\n` } })
   expect((await $.command.run({ command: 'agent-dev', args: 'seats work 3 review 0' })).text).toBe(line)
   expect(w.calls.find(c => c.argv[2] === 'seats')?.argv)
@@ -389,8 +389,8 @@ test('/agent-dev seats passes each word as its own argument, then refreshes stat
 })
 
 test('/agent-dev seats with no words shows every line it prints', async ($, on) => {
-  const w = world(on, { out: { seats: 'web: work 2 (harness.toml)\napi: work 1 (seats)\n' } })
-  expect((await $.command.run({ command: 'agent-dev', args: 'seats' })).text).toBe('web: work 2 (harness.toml)\napi: work 1 (seats)')
+  const w = world(on, { out: { seats: 'web: work 2 (user.toml)\napi: work 1 (seats)\n' } })
+  expect((await $.command.run({ command: 'agent-dev', args: 'seats' })).text).toBe('web: work 2 (user.toml)\napi: work 1 (seats)')
   expect(w.calls.find(c => c.argv[2] === 'seats')?.argv).toEqual(['bun', 'src/cli.ts', 'seats', '--path', ROOT])
 })
 
@@ -400,7 +400,7 @@ test('/agent-dev seats exit 2 answers with its first stderr line', async ($, on)
 })
 
 test('/agent-dev init passes the session root, then each word, a quoted one whole', async ($, on) => {
-  const out = 'added    repo \'widgets\' to C:\\cfg\\harness.toml\nwrote    C:\\repos\\widgets\\.agent-dev.toml\nnext     run `/agent-dev start`\n'
+  const out = 'added    repo \'widgets\' to C:\\cfg\\user.toml\nwrote    C:\\repos\\widgets\\.agent-dev.toml\nnext     run `/agent-dev start`\n'
   const w = world(on, { out: { init: out } })
   expect((await $.command.run({ command: 'agent-dev', args: 'init --ado-project "Global Self Service" --ado-tag fusion' })).text)
     .toBe(out.trim())
@@ -417,9 +417,9 @@ test('/agent-dev init with no words passes the session root alone', async ($, on
 })
 
 test('/agent-dev init exit 1 answers with its stdout; exit 2 with its first stderr line', async ($, on) => {
-  const opts: World = { exit: { init: 1 }, out: { init: 'ok       harness.toml\nskipped  .agent-dev.toml: pull it\n' } }
+  const opts: World = { exit: { init: 1 }, out: { init: 'ok       user.toml\nskipped  .agent-dev.toml: pull it\n' } }
   world(on, opts)
-  expect((await $.command.run({ command: 'agent-dev', args: 'init' })).text).toBe('ok       harness.toml\nskipped  .agent-dev.toml: pull it')
+  expect((await $.command.run({ command: 'agent-dev', args: 'init' })).text).toBe('ok       user.toml\nskipped  .agent-dev.toml: pull it')
   opts.exit = { init: 2 }
   expect((await $.command.run({ command: 'agent-dev', args: 'init' })).text).toBe('agent-dev init failed: init: something broke')
 })
