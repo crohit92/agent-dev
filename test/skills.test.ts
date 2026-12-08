@@ -63,7 +63,7 @@ describe("skills", () => {
     expect(t).toContain("starts a review only once all of them are resolved");
   });
 
-  test("no skill mentions herdr-swarm's files", () => {
+  test("no skill names another tool's files", () => {
     for (const name of readdirSync(SKILLS)) {
       expect(read(name)).not.toContain(".swarm/");
       expect(read(name)).not.toContain(".harness.toml");
