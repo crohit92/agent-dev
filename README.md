@@ -6,10 +6,7 @@ for it in a herdr pane. The worker builds the change, commits it and opens a
 pull request. It then fixes review comments, including GitHub Copilot's, until
 the pull request merges.
 
-It is a port of the herdr-swarm plugin to Bun and TypeScript. It keeps every
-herdr-swarm behaviour except two:
-
-- **A stricter merge gate.** A pull request merges only after Copilot has
+- **A merge gate.** A pull request merges only after Copilot has
   reviewed its latest commit and at least one person has approved it.
   agent-dev's own review never counts as the person.
 - **An optional promoting agent.** When a seat is free and nothing is ready,
@@ -33,13 +30,39 @@ Then, in this folder:
 
 ```bash
 bun install
-bun src/cli.ts doctor
+bun src/cli.ts setup
 ```
 
-`doctor` names anything missing. Each worker runs behind hooks that are Bun
-commands, and Claude Code lets a tool call through when a hook cannot start.
-So agent-dev runs `doctor` before it starts any worker, and refuses to start
-one on a machine that fails it.
+`setup` does three things: runs `doctor` to check all required tools, creates
+a symlink from `~/.claude/skills/agent-dev` to the `mod/` folder so the
+`/agent-dev` command is available in every Claude Code session, and writes a
+starter `harness.toml` in the herdr config folder if one does not exist yet.
+
+Run it once per machine. After it finishes, restart any open Claude Code
+session for `/agent-dev` to appear.
+
+To verify it worked:
+
+```bash
+ls ~/.claude/skills/agent-dev          # should be a symlink to this folder's mod/
+herdr plugin config-dir agent-dev      # prints the config folder
+ls "$(herdr plugin config-dir agent-dev)/harness.toml"   # should exist
+```
+
+`doctor` names anything still missing. Each worker runs behind hooks that are
+Bun commands, and Claude Code lets a tool call through when a hook cannot
+start. So agent-dev runs `doctor` before it starts any worker, and refuses to
+start one on a machine that fails it.
+
+You can also trigger setup from herdr without opening a terminal:
+
+```bash
+herdr plugin action invoke setup --plugin agent-dev
+```
+
+This runs the same `bun src/cli.ts setup` command. The JSON it returns
+describes the action that ran; check the locations above to confirm the files
+are in place.
 
 ## Two config files
 
@@ -63,9 +86,6 @@ config folder as `harness.toml`, then replace the example repo with yours.
 agent-dev reads a project's rules from `.agent-dev.toml` at the project's root.
 Copy [`examples/project.example.toml`](examples/project.example.toml) there,
 match the states and field names to the project's board, and commit it.
-agent-dev never reads herdr-swarm's `.harness.toml`, so the two tools can be
-installed side by side. Don't run both on the same repo at once, though: both
-would claim from the same board.
 
 **The merge gate** holds every pull request until Copilot has reviewed its
 latest commit and a person has approved it. Set `require_copilot = false` for
@@ -89,7 +109,7 @@ and its stages: `not_ready`, `ready`, `claimed`, `done` and `removed`. A type
 that isn't listed is never worked. To add a type, add an entry.
 
 **The promoting agent** is switched on per person (`[repo.pick] agent = true`
-in `harness.toml`). How it chooses is set per project (`[pick]` in
+in `harness.toml`, which `init --pick-agent` writes for a new repo). How it chooses is set per project (`[pick]` in
 `.agent-dev.toml`), so everyone on a project gets the same order:
 
 1. Earliest release date, when `release_date_first` is on. Items with no date go last.
@@ -112,7 +132,7 @@ session in the project's checkout, inside a herdr pane:
 
 | Command | Does |
 |---|---|
-| `/agent-dev init --ado-org URL --ado-project NAME [--ado-tag TAG]` | adds this checkout to your harness.toml, and writes a starter `.agent-dev.toml` if the project has none |
+| `/agent-dev init --ado-org URL --ado-project NAME [--ado-tag TAG] [--pick-agent]` | adds this checkout to your harness.toml, and writes a starter `.agent-dev.toml` if the project has none; `--pick-agent` switches the promoting agent on for it |
 | `/agent-dev start` | new workers open in this herdr workspace; runs `work` now and every `loop_minutes` |
 | `/agent-dev stop` | stops this session's timer; a freed seat still starts `work` |
 | `/agent-dev` | opens the dashboard: one block per worker, the merge gate's wait, decisions with an answer box, the report |

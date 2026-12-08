@@ -1,5 +1,5 @@
-// The merge gate: one word for what a PR needs before it can land. The one
-// deliberate change from herdr-swarm: never mergeable until Copilot has
+// The merge gate: one word for what a PR needs before it can land. A PR is
+// never mergeable until Copilot has
 // reviewed the head commit AND a person (not agent-dev, not a bot, not the
 // author) has approved.
 

@@ -324,7 +324,7 @@ describe("state folder files", () => {
     expect(state.seats("r")).toEqual({});
   });
 
-  test("today's herdr-swarm seats file shape still reads", () => {
+  test("a seats file with only review_cap reads", () => {
     writeFileSync(state.seatsPath("fusion"), '{"review_cap": 4}\n');
     expect(state.seats("fusion")).toEqual({ review_cap: 4 });
   });

@@ -2,7 +2,7 @@
 // in `work` and the hook that guards a worker's `gh pr merge` both ask here,
 // so no part of agent-dev can merge early.
 //
-// The one deliberate change from herdr-swarm: a PR is never mergeable until
+// A PR is never mergeable until
 // Copilot has reviewed its head commit AND a person has approved it. The
 // person is never a bot, never the PR's author, and never a review posted by
 // agent-dev (those carry REVIEW_MARKER).
