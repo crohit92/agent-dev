@@ -5,9 +5,17 @@ min_herdr_version = "0.9.1"
 description = "Unattended development work queue: board items in, reviewed pull requests out."
 platforms = ["windows", "macos", "linux"]
 
+[[build]]
+command = ["bun", "install", "--production"]
+
+# Safe to repeat: links /agent-dev only when the link is missing or stale, writes
+# user.toml only when there is none, and records the state folder.
+[[startup]]
+command = ["bun", "src/cli.ts", "setup"]
+
 [[actions]]
 id = "setup"
-title = "agent-dev: set up (check tools, link /agent-dev, write harness.toml)"
+title = "agent-dev: set up (check tools, link /agent-dev, write user.toml)"
 command = ["bun", "src/cli.ts", "setup"]
 contexts = ["global"]
 
