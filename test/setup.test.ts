@@ -184,6 +184,8 @@ describe("init", () => {
     expect(text).toContain("[repo.pick]");
     const repos = parse(Bun.TOML.parse(text) as never, cfg);
     expect(repos[0]!.pick.agent).toBe(true);
+    expect(text).toMatch(/^ {2}agent_model = "sonnet" +# the model that chooses the item$/m);
+    expect(repos[0]!.pick.agent_model).toBe("sonnet");
     expect(lines.join("\n")).toContain("promoting agent on");
   });
 

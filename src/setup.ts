@@ -13,6 +13,7 @@ import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkS
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { ConfigError, parse, PROJECT_FILE, readProjectFile, samePath } from "./config/load.ts";
+import { USER_DEFAULTS } from "./config/schema.ts";
 import { git, ROOT } from "./engine/env.ts";
 
 export const EXAMPLE_USER = join(ROOT, "examples", "user.example.toml");
@@ -197,7 +198,13 @@ export async function initRepo(opts: Record<string, string>, userPath: string, s
     '  kind = "github"',
     `  repo = ${tomlStr(gh)}`,
     "",
-    ...(opts["pick-agent"] ? ["  [repo.pick]", "  agent = true", ""] : []),
+    ...(opts["pick-agent"]
+      ? [
+          ["  [repo.pick]", "the promoting agent, for you"],
+          ["  agent       = true", "move the next item to ready when a seat is free"],
+          [`  agent_model = ${tomlStr(USER_DEFAULTS.pick.agent_model)}`, "the model that chooses the item"],
+        ].map(([line, note]) => `${line!.padEnd(45)}# ${note}`).concat("")
+      : []),
   ].join("\n");
 
   // The project file: the team's when there is one; never written when origin has one (pull it instead).
