@@ -124,10 +124,50 @@ test('/agent-dev start runs work from the agent-dev checkout with the 10-minute 
   expect(verbs.indexOf('start')).toBeLessThan(verbs.indexOf('work'))
   await w.clock.advance(10 * MIN)
   expect(w.works()).toBe(2)
-  // A freed seat still starts `work` from reap, so stop points at the switch that stops claims.
-  expect((await $.command.run({ command: 'agent-dev', args: 'stop' })).text).toContain('/agent-dev pause stops new claims')
+  expect((await $.command.run({ command: 'agent-dev', args: 'stop' })).text)
+    .toBe('agent-dev: stopped. No new items or reviews start; running workers finish their current item. /agent-dev start resumes')
   await w.clock.advance(10 * MIN)
   expect(w.works()).toBe(2)
+})
+
+test('/agent-dev stop pauses the repo too, so a worker that finishes starts nothing new', async ($, on) => {
+  const w = world(on)
+  await $.command.run({ command: 'agent-dev', args: 'start' })
+  await w.clock.settle()
+  await $.command.run({ command: 'agent-dev', args: 'stop' })
+  expect(w.calls.find(c => c.argv[2] === 'pause')?.argv)
+    .toEqual(['bun', 'src/cli.ts', 'pause', '--path', ROOT, 'stopped with /agent-dev stop'])
+  expect(w.statuses.at(-1)).toMatch(/^agent-dev: loop off/)
+})
+
+test('/agent-dev start resumes the repo before it starts the loop', async ($, on) => {
+  const w = world(on, { exit: { resume: 1 } })   // 1: was not paused, which is fine
+  expect((await $.command.run({ command: 'agent-dev', args: 'start' })).text).toContain('loop on for web')
+  await w.clock.settle()
+  const verbs = w.calls.map(c => c.argv[2])
+  expect(w.calls.find(c => c.argv[2] === 'resume')?.argv).toEqual(['bun', 'src/cli.ts', 'resume', '--path', ROOT])
+  expect(verbs.indexOf('resume')).toBeLessThan(verbs.indexOf('start'))
+  expect(verbs.indexOf('start')).toBeLessThan(verbs.indexOf('work'))
+  await $.command.run({ command: 'agent-dev', args: 'stop' })
+})
+
+test('a /agent-dev start whose resume fails starts nothing and says why', async ($, on) => {
+  const w = world(on, { exit: { resume: 2 } })
+  expect((await $.command.run({ command: 'agent-dev', args: 'start' })).text)
+    .toBe('agent-dev: loop not started: resume: something broke')
+  await w.clock.advance(30 * MIN)
+  expect(w.works()).toBe(0)
+  expect(w.calls.some(c => c.argv[2] === 'start')).toBe(false)
+})
+
+test('a /agent-dev stop whose pause fails turns the loop off and says new work can still start', async ($, on) => {
+  const w = world(on, { exit: { pause: 2 } })
+  await $.command.run({ command: 'agent-dev', args: 'start' })
+  await w.clock.settle()
+  expect((await $.command.run({ command: 'agent-dev', args: 'stop' })).text)
+    .toBe('agent-dev: loop off, but pause failed, so a finishing worker can still start new work: pause: something broke')
+  await w.clock.advance(30 * MIN)
+  expect(w.works()).toBe(1)
 })
 
 test('/agent-dev start refuses with start\'s reason when no repo holds the session\'s root', async ($, on) => {

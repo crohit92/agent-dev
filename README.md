@@ -163,12 +163,13 @@ project only.
 
 #### `[repo.pick]`: the promoting agent, for you
 
-Written only with `init --pick-agent`. Without the block, the agent is off.
+Written with both keys by `init --pick-agent`. Without the block, the agent is
+off.
 
 | Key | Default | | What it does |
 |---|---|---|---|
 | `agent` | `false` | Works as is | `true` lets agent-dev move the next not-ready item to ready when a seat is free and nothing ready is waiting. It needs the project file's `[pick]` too |
-| `agent_model` | `"sonnet"` | Works as is | the model that chooses the item |
+| `agent_model` | `"sonnet"` | Works as is | the model that chooses the item. Any value `claude --model` takes: an alias such as `"sonnet"`, `"opus"` or `"haiku"`, or a full model name |
 
 ### `.agent-dev.toml`
 
@@ -279,11 +280,11 @@ In a Claude Code session in the project's checkout, inside a herdr pane:
 |---|---|
 | `/agent-dev init ...` | adds this project; see [Add a project](#add-a-project-once-per-project) |
 | `/agent-dev check-board [--item ID]` | asks the board, changing nothing, whether a claim and a close would be accepted, and names any field it still wants |
-| `/agent-dev start` | new workers open in this herdr workspace; works the board now and every `loop_minutes` |
-| `/agent-dev stop` | stops this session's timer; a freed seat still starts `work` |
+| `/agent-dev start` | works the board now and every `loop_minutes`; new workers open in this herdr workspace. Undoes `stop` and any pause |
+| `/agent-dev stop` | starts nothing new: no new items, no new reviews. Running workers finish their current item, then stop |
 | `/agent-dev` | opens the dashboard: one block per worker, the merge gate's wait, decisions with an answer box, the report |
 | `/agent-dev decisions` | asks each pending decision in turn, oldest first |
-| `/agent-dev pause [reason]` / `resume` | no new claims or reviews; work in flight still finishes |
+| `/agent-dev pause [reason]` / `resume` | like `stop` and `start`, but the timer keeps running |
 | `/agent-dev seats [work N] [review N]` / `seats reset` | change the seats until reset |
 
 **The merge gate** holds every pull request until Copilot has reviewed its
