@@ -9,6 +9,7 @@ const MIN = 60 * 1000
 // user.toml's default `loop_minutes`, for when `agent-dev start` cannot say.
 const DEFAULT_MINUTES = 10
 const TICK = 500
+const STOP_REASON = 'stopped with /agent-dev stop'
 const loop = atom({ plugin: 'agent-dev', key: 'loop' } as const, false)
 const minutes = atom({ plugin: 'agent-dev', key: 'minutes' } as const, DEFAULT_MINUTES)
 const work = atom({ plugin: 'agent-dev', key: 'work' } as const, null)
@@ -331,7 +332,7 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'agent-dev',
-      description: 'agent-dev: open the dashboard; start or stop running `work` every loop_minutes (default 10); '
+      description: 'agent-dev: open the dashboard; start: work the board now and every loop_minutes (default 10); stop: start nothing new, running workers finish their item; '
         + 'pause or resume new claims for this repo; show or set its work and review seats (0 = off); '
         + 'init: add this repo to user.toml and write it a starter .agent-dev.toml; '
         + 'check-board: ask the board, changing nothing, whether a claim and a close would be accepted; '
@@ -361,14 +362,24 @@ export const register: Register = on => {
         return { text: `agent-dev: ${list.length} decision${list.length === 1 ? '' : 's'} pending` }
       }
       case 'start': {
+        // Undoes stop: new claims and reviews again, then the timer. resume's exit 1 is "not paused".
+        const r = await mine($, 'resume')
+        if (r.exitCode > 1) return { text: `agent-dev: loop not started: ${firstLine(r.stderr) || `resume exit ${r.exitCode}`}` }
         const s = await arm($, true)
         if ('error' in s) return { text: `agent-dev: loop not started: ${s.error}` }
         return { text: `agent-dev: loop on for ${s.repo || 'this repo'}; work runs now and every ${perMinutes(s.minutes)}` }
       }
-      case 'stop':
+      case 'stop': {
+        // The timer alone is not enough: a worker that finishes starts `work` from herdr's events.
+        // Paused, nothing new starts; running workers finish their current item.
         await halt($)
+        const r = await mine($, 'pause', [STOP_REASON])
+        await refresh($)
         await showStatus($)
-        return { text: 'agent-dev: loop off. A freed seat still starts `work`; /agent-dev pause stops new claims' }
+        return { text: r.exitCode === 0 || r.exitCode === 1
+          ? 'agent-dev: stopped. No new items or reviews start; running workers finish their current item. /agent-dev start resumes'
+          : `agent-dev: loop off, but pause failed, so a finishing worker can still start new work: ${firstLine(r.stderr) || `exit ${r.exitCode}`}` }
+      }
       case 'pause':
       case 'resume': {
         // The reason is one argv element, so its words cannot become flags such as --repo.
