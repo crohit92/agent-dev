@@ -254,12 +254,18 @@ another job.
 `;
 }
 
-/** Writes `.agent-dev/{slot.json,brief.md,outcome.json}`. The outcome always starts as working. */
+/**
+ * Writes `.agent-dev/{slot.json,skill.md,brief.md,outcome.json}`. The skill is
+ * copied in, so everything the worker follows is inside its worktree. The
+ * outcome always starts as working.
+ */
 export async function writeSlotDir(env: Env, repo: RepoConfig, job: Job, slot: Slot, worktree: string, ref: string, verdict: string, earlier: ReviewThread[] = []): Promise<string> {
   await ensureExclude(env, repo.path);
   const dir = join(worktree, JOB_DIR);
   mkdirSync(dir, { recursive: true });
-  const skill = skillPath(env, repo, SKILL_FOR[slot.kind]);
+  const source = skillPath(env, repo, SKILL_FOR[slot.kind]);
+  const skill = fwd(join(dir, "skill.md"));
+  writeFileSync(skill, readFileSync(source, "utf8"));
   const doc = {
     repo: slot.repo,
     jobId: slot.jobId,
@@ -277,6 +283,7 @@ export async function writeSlotDir(env: Env, repo: RepoConfig, job: Job, slot: S
     stateDir: env.dirs.state,
     configDir: env.dirs.config,
     skill,
+    skillSource: source,
     reviewRepo: repo.review?.repo ?? "",
     decisionTag: repo.decision_tag,
     criteria: repo.criteria,

@@ -240,6 +240,25 @@ describe("job files", () => {
     expect(JSON.parse(readFileSync(join(wt, ".agent-dev", "outcome.json"), "utf8"))).toEqual({ status: "working" });
     expect(readFileSync(join(wt, ".agent-dev", "brief.md"), "utf8")).toContain("AB#12");
   });
+
+  test("the skill is copied into the worktree, and the brief points at the copy", async () => {
+    const h = await harness();
+    const wt = join(h.tmp, "wt");
+    mkdirSync(wt);
+    const slot = { index: 0, repo: "r", jobId: "7", kind: "review", uxPort: 1, mockPort: 2, agent: "a", worktree: fwd(wt), branch: "b", pr: 7, origin: {} } as never;
+    const copy = fwd(join(wt, ".agent-dev", "skill.md"));
+    const shipped = skillPath(h.env, h.repo, "agent-dev-review-pr");
+    await writeSlotDir(h.env, h.repo, job("7"), slot, fwd(wt), "#7", "");
+    expect(readFileSync(copy, "utf8")).toBe(readFileSync(shipped, "utf8"));
+    expect(readFileSync(join(wt, ".agent-dev", "brief.md"), "utf8")).toContain(`it is your procedure: ${copy}`);
+    expect(JSON.parse(readFileSync(join(wt, ".agent-dev", "slot.json"), "utf8"))).toMatchObject({ skill: copy, skillSource: shipped });
+
+    const own = join(h.repo.path, ".claude", "skills", "agent-dev-review-pr");
+    mkdirSync(own, { recursive: true });
+    writeFileSync(join(own, "SKILL.md"), "the project's own review steps");
+    await writeSlotDir(h.env, h.repo, job("7"), slot, fwd(wt), "#7", "");
+    expect(readFileSync(copy, "utf8")).toBe("the project's own review steps");
+  });
 });
 
 describe("dispatchOne", () => {
