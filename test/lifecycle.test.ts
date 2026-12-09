@@ -99,6 +99,14 @@ describe("prompts", () => {
     expect(drivePrompt({ pr: 42 } as Slot, gate("checks-failed"))).not.toContain("from other people");
   });
 
+  test("a change request lists its threads too, so the worker knows each finding", () => {
+    const t = [{ id: "PRRT_9", path: "src/b.ts", line: 7, author: "me-user", body: "handle the empty list" }];
+    const text = drivePrompt({ pr: 42 } as Slot, gate("changes-requested", {}, t));
+    expect(text).toContain("- [PRRT_9] src/b.ts:7 (me-user): handle the empty list");
+    expect(text).toContain("resolve the thread");
+    expect(drivePrompt({ pr: 42 } as Slot, gate("changes-requested"))).not.toContain("Unresolved review threads");
+  });
+
   test("the prompt key changes on a new head only where a push is news", () => {
     const a = gate("checks-failed");
     const b = gate("checks-failed", { headRefOid: "h2" });
