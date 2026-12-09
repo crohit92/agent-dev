@@ -23,6 +23,69 @@ export const NEVER: Array<[RegExp, string]> = [
 /** `gh pr [flags] merge [args]`, one match per merge in the command. */
 export const MERGE = /\bgh\s+pr((?:\s+-[^\s;&|]+(?:\s+[^\s;&|-][^\s;&|]*)?)*?)\s+merge\b([^;&|\n]*)/g;
 export const PR_CREATE = /\bgh\s+pr\s+create\b/;
+/**
+ * A `gh api` call that writes to a PR's reviews: what it sends, and whether it
+ * is the one allowed shape, a POST of a whole review to `pulls/<n>/reviews`
+ * from a file. Null when the command writes no review (reading them is fine).
+ */
+export function reviewWrite(cmd: string): { input: string | null; whole: boolean } | null {
+  const toks = tokens(cmd);
+  for (let i = 0; i < toks.length - 1; i++) {
+    if (toks[i] !== "gh" || toks[i + 1] !== "api") continue;
+    let end = i + 2;
+    while (end < toks.length && !/^[;&|()]+$/.test(toks[end]!)) end++;
+    const args = toks.slice(i + 2, end);
+    const endpoint = args.find((a) => /\bpulls\/\d+\/reviews\b/.test(a));
+    if (!endpoint) continue;
+    let input: string | null = null;
+    let write = false;
+    for (let j = 0; j < args.length; j++) {
+      const a = args[j]!;
+      if (a === "--input") [input, write] = [args[j + 1] ?? "", true];
+      else if (a.startsWith("--input=")) [input, write] = [a.slice(8), true];
+      else if (/^(-f|-F|--field|--raw-field)$/.test(a) || /^(--field|--raw-field)=|^-[fF]./.test(a)) write = true;
+      else if (a === "-X" || a === "--method") write ||= (args[j + 1] ?? "").toUpperCase() !== "GET";
+      else if (/^(-X|--method=)/.test(a)) write ||= a.replace(/^(-X|--method=)/, "").toUpperCase() !== "GET";
+    }
+    if (write) return { input, whole: /\bpulls\/\d+\/reviews\/?$/.test(endpoint.replace(/[?#].*$/, "")) };
+  }
+  return null;
+}
+
+/** Why review.json would post findings that are not line comments, or null. */
+export function reviewProblem(text: string, marker: string): string | null {
+  let doc: unknown;
+  try {
+    doc = JSON.parse(text);
+  } catch (err) {
+    return `it is not JSON: ${(err as Error).message}`;
+  }
+  if (typeof doc !== "object" || doc === null || Array.isArray(doc)) return "it must be one JSON object";
+  const r = doc as Record<string, unknown>;
+  if (!["APPROVE", "REQUEST_CHANGES", "COMMENT"].includes(String(r.event))) return '"event" must be "APPROVE", "REQUEST_CHANGES" or "COMMENT", as your brief says';
+  const body = typeof r.body === "string" ? r.body : "";
+  const lines = body.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (lines[0] !== marker) return `"body" must start with the marker line ${marker}`;
+  const verdict = /^Verdict:\s*(approve|changes requested)$/i.exec(lines[1] ?? "")?.[1]?.toLowerCase();
+  if (!verdict) return '"body" must have "Verdict: approve" or "Verdict: changes requested" on the line after the marker';
+  if (lines.length > 2) return '"body" holds only the marker and the verdict: put each finding in "comments", on its line';
+  const comments = r.comments === undefined ? [] : r.comments;
+  if (!Array.isArray(comments)) return '"comments" must be a list';
+  if (verdict === "approve" && r.event === "REQUEST_CHANGES") return 'an approval cannot have "event": "REQUEST_CHANGES"';
+  if (verdict === "approve" && comments.length) return 'an approval has no "comments": a finding means changes requested';
+  if (verdict === "changes requested" && !comments.length) return 'changes requested needs at least one entry in "comments", one per finding';
+  for (const [i, c] of comments.entries()) {
+    const o = (typeof c === "object" && c !== null ? c : {}) as Record<string, unknown>;
+    const at = `"comments" entry ${i + 1}`;
+    if (typeof o.path !== "string" || !o.path) return `${at} needs "path", the file it is about`;
+    if (!Number.isInteger(o.line) || (o.line as number) < 1) return `${at} needs "line", a changed line's number in the PR's version of the file`;
+    if (typeof o.body !== "string" || !o.body.trim()) return `${at} needs "body", what is wrong and what would satisfy it`;
+  }
+  return null;
+}
+
+/** A reviewer's findings outside line comments: a change request or a comment review, or a PR comment. No thread to resolve. */
+export const FINDINGS_WITHOUT_THREADS = /\bgh\s+pr\s+(?:review\b[^;&|\n]*\s(?:--request-changes|-r|--comment|-c)(?=[\s=]|$)|comment\b)/;
 const PR_URL = /github\.com\/([^/\s]+\/[^/\s]+)\/pull\/(\d+)/;
 // `.agent-dev/` holds the job's files; the worker may write only outcome.json there.
 // `.agent-dev.toml`, the project's policy file, is a different name and stays readable.

@@ -21,6 +21,7 @@ import {
   writeSlotDir,
 } from "../src/engine/dispatch.ts";
 import { REVIEW_MARKER } from "../src/prs/types.ts";
+import { reviewProblem } from "../src/hooks/rules.ts";
 import { gitMust, harness, job } from "./helpers/engine.ts";
 
 const fwd = (p: string) => p.split("\\").join("/");
@@ -172,11 +173,15 @@ describe("the brief", () => {
     expect((await brief("issue", { pr: 42 })).text).toContain("PR #42 is already open");
   });
 
-  test("a review brief names the criteria inside its own worktree, the verdict step and the marker", async () => {
+  test("a review brief names the criteria inside its own worktree and how to post", async () => {
     const { text } = await brief("review");
     expect(text).toContain("C:/wt/x/.claude/review-criteria.md");
     expect(text).toContain("VERDICT");
-    expect(text).toContain(REVIEW_MARKER);
+  });
+
+  test("how to post carries the marker the body must start with", async () => {
+    const h = await harness();
+    expect(await verdictStep(h.env, job("7", { author: "alice" }))).toContain(`"body" is exactly the marker line ${REVIEW_MARKER}`);
   });
 
   test("a review brief lists my earlier comments on the PR and says never to raise one again", async () => {
@@ -195,15 +200,28 @@ describe("the brief", () => {
 });
 
 describe("verdict step", () => {
-  test("someone else's PR approves or requests changes", async () => {
+  test("someone else's PR approves or requests changes, posted through the review API", async () => {
     const h = await harness();
-    expect(await verdictStep(h.env, job("7", { author: "alice" }))).toContain("gh pr review 7 --approve");
+    const text = await verdictStep(h.env, job("7", { author: "alice", origin: { kind: "github", repo: "o/r" } }));
+    expect(text).toContain("How to post your review. agent-dev requires this whatever your skill says");
+    expect(text).toContain("`gh api repos/o/r/pulls/7/reviews --input review.json`");
+    expect(text).toContain('"event": "APPROVE" for approve, "REQUEST_CHANGES" for changes requested.');
+    expect(await verdictStep(h.env, job("7", { author: "alice" }))).toContain("repos/{owner}/{repo}/pulls/7/reviews");
+  });
+
+  test("the brief's example review is one the hook accepts", async () => {
+    const h = await harness();
+    for (const author of ["alice", "Me-User"]) {
+      const text = await verdictStep(h.env, job("7", { author }));
+      const example = text.slice(text.indexOf("{"), text.indexOf("\n2. Post it"));
+      expect(reviewProblem(example, REVIEW_MARKER)).toBeNull();
+    }
   });
 
   test("my own PR, or an unknown author, or a failed lookup, comments", async () => {
     const h = await harness();
-    expect(await verdictStep(h.env, job("7", { author: "Me-User" }))).toContain("--comment");
-    expect(await verdictStep(h.env, job("7", { author: "" }))).toContain("--comment");
+    expect(await verdictStep(h.env, job("7", { author: "Me-User" }))).toContain('"event": "COMMENT"');
+    expect(await verdictStep(h.env, job("7", { author: "" }))).toContain('"event": "COMMENT"');
     h.prs.fail.viewer = new Error("gh down");
     expect(await verdictStep(h.env, job("7", { author: "alice" }))).toContain("could not be read");
   });

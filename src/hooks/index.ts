@@ -12,7 +12,8 @@ import { dirname, join } from "node:path";
 import type { MergeCheck } from "../prs/merge-gate.ts";
 import { prNumberFromOutput } from "../prs/github.ts";
 import { JOB_DIR } from "../state/slots.ts";
-import { JOB_REF, MERGE, mergeTargets, NEVER, pathProblem, PR_CREATE, resolvePath, within } from "./rules.ts";
+import { FINDINGS_WITHOUT_THREADS, JOB_REF, MERGE, mergeTargets, NEVER, pathProblem, PR_CREATE, resolvePath, reviewProblem, reviewWrite, within } from "./rules.ts";
+import { REVIEW_MARKER } from "../prs/types.ts";
 
 /** slot.json, as dispatch writes it into the worktree. */
 export interface SlotDoc {
@@ -142,6 +143,28 @@ const onPre: Handler = async (event, p, doc, wt, deps) => {
   if (tool !== "Bash") return null;
   const cmd = String(input.command ?? "");
   for (const [pattern, why] of NEVER) if (pattern.test(cmd)) return deny(event, why);
+  if (doc.kind === "review" && FINDINGS_WITHOUT_THREADS.test(cmd)) {
+    return deny(
+      event,
+      "post every finding as a line comment, so each is a thread the author resolves: write review.json and post it with " +
+        "`gh api .../reviews --input review.json`, as your brief says. agent-dev reviews again only once your threads are " +
+        "resolved; a finding in a review body or a PR comment is never resolved, so the next review would repeat it",
+    );
+  }
+  const post = doc.kind === "review" ? reviewWrite(cmd) : null;
+  if (post) {
+    const how = `post the whole review in one call from a file: \`gh api repos/<owner>/<repo>/pulls/<n>/reviews --input review.json\``;
+    if (!post.whole || !post.input || post.input === "-") return deny(event, how);
+    const file = resolvePath(post.input, base);
+    let text: string;
+    try {
+      text = readFileSync(file, "utf8");
+    } catch {
+      return deny(event, `${post.input} is not there: write review.json at your worktree's root, then ${how}`);
+    }
+    const problem = reviewProblem(text, REVIEW_MARKER);
+    if (problem) return deny(event, `${post.input}: ${problem}. Fix it, then post again`);
+  }
   if (JOB_REF.test(cmd)) return deny(event, `the ${JOB_DIR}/ files belong to agent-dev: touch only ${JOB_DIR}/outcome.json`);
   const escape = pathProblem(cmd, wt, base);
   if (escape) return deny(event, escape);
