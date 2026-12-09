@@ -36,7 +36,8 @@ export function drivePrompt(slot: Pick<Slot, "pr">, mc: MergeCheck): string {
   const head = `Your pull request #${slot.pr} needs you. Merge check: ${mc.state} -- ${mc.detail}`;
   let ask =
     "Fix it in your worktree and push, following the drive phase of your SKILL file (.agent-dev/slot.json names it), then stop. A hook records the push.";
-  if (mc.state === "threads-open") {
+  // A change request's findings are its threads, so they are listed for it too.
+  if ((mc.state === "threads-open" || mc.state === "changes-requested") && mc.threads.length) {
     const lines = mc.threads.map((t) => `- [${t.id}] ${t.path}${t.line ? `:${t.line}` : ""} (${t.author}): ${trim(t.body)}`);
     ask = `Unresolved review threads, thread id in brackets:\n${lines.join("\n")}\nFor each thread, fix the code or reply on the thread with why not, then resolve the thread. ${ask}`;
   }
