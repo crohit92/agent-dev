@@ -20,6 +20,7 @@ export interface ReviewThread {
 }
 
 export interface PrReview {
+  id?: string;
   author?: { login?: string };
   commit?: { oid?: string };
   body?: string;

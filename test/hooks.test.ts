@@ -19,7 +19,7 @@ let doc: SlotDoc;
 let deps: HookDeps & { calls: Record<string, unknown[][]> };
 
 function mc(state: MergeCheck["state"], detail: string = state): MergeCheck {
-  return { state, detail, approved: false, copilot: false, checks: "success", conflict: false, url: "", title: "", head: "", waitingMinutes: 0, threads: [], notes: [] };
+  return { state, detail, approved: false, copilot: false, checks: "success", conflict: false, url: "", title: "", head: "", waitingMinutes: 0, threads: [], notes: [], requests: [] };
 }
 
 function makeDeps(over: Partial<HookDeps> = {}): typeof deps {

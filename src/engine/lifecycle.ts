@@ -45,10 +45,17 @@ export function drivePrompt(slot: Pick<Slot, "pr">, mc: MergeCheck): string {
   return `${head}\n${ask}\nStay in your worktree. Do not touch another job.`;
 }
 
-/** What the drive loop last asked about. A push is news for a conflict, a failing check, or open threads. */
+/**
+ * What the drive loop last asked about. A push is news for a conflict, a
+ * failing check, or open threads. A change request is news when a new review
+ * requests it: a reviewer's body can be the same every round, so the review
+ * itself is the key, never its text. Resolving its threads or pushing is not
+ * news; the reviewer answers that with the next round.
+ */
 export function promptKey(mc: MergeCheck): string {
   const key = `${mc.state}|${mc.detail}`;
   if (mc.state === "threads-open") return `${key}|${mc.head}|${mc.threads.map((t) => t.id).join(",")}`;
+  if (mc.state === "changes-requested") return `${key}|${(mc.requests ?? []).join(",")}`;
   return mc.state === "conflict" || mc.state === "checks-failed" ? `${key}|${mc.head}` : key;
 }
 

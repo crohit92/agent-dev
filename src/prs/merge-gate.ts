@@ -62,6 +62,8 @@ export interface MergeCheck {
   waitingMinutes: number;
   threads: ReviewThread[];
   notes: Note[];
+  /** The change-request reviews that stand, oldest first: a new one is a new round, even with the same body. */
+  requests: string[];
 }
 
 export interface PrDoc {
@@ -170,6 +172,7 @@ export function classify(doc: PrDoc, threads: ReviewThread[] = [], opts: GateOpt
     waitingMinutes: 0,
     threads: [...threads],
     notes: notesOf(doc),
+    requests: [] as string[],
   };
   const out = (state: GateState, detail: string, over: Partial<MergeCheck> = {}): MergeCheck => ({ ...base, state, detail, ...over });
   const state = (doc.state ?? "").toUpperCase();
@@ -180,10 +183,12 @@ export function classify(doc: PrDoc, threads: ReviewThread[] = [], opts: GateOpt
   if (conflict) return out("conflict", mss === "BEHIND" ? "branch is behind its base: update it" : "merge conflict with the base branch");
   if (checks === "failure") return out("checks-failed", `failing checks: ${names.join(", ")}`);
   if ((doc.reviewDecision ?? "").toUpperCase() === "CHANGES_REQUESTED") {
-    const asks = (doc.latestReviews ?? [])
+    const standing = (doc.latestReviews ?? [])
       .filter((r) => (r.state ?? "").toUpperCase() === "CHANGES_REQUESTED")
-      .map((r) => `${r.author?.login ?? "?"}: ${trim(r.body ?? "")}`);
-    return out("changes-requested", asks.length ? `changes requested -- ${asks.join("; ")}` : "changes requested");
+      .sort((a, b) => (a.submittedAt ?? "").localeCompare(b.submittedAt ?? ""));
+    const asks = standing.map((r) => `${r.author?.login ?? "?"}: ${trim(r.body ?? "")}`);
+    const requests = standing.map((r) => r.id || `${login(r)}@${r.submittedAt ?? ""}`);
+    return out("changes-requested", asks.length ? `changes requested -- ${asks.join("; ")}` : "changes requested", { requests });
   }
   if (threads.length) return out("threads-open", `${threads.length} unresolved review thread${threads.length === 1 ? "" : "s"}`);
   if ((opts.requireCopilot ?? true) && !copilot) {

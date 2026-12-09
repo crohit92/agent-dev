@@ -115,6 +115,20 @@ describe("prompts", () => {
     expect(promptKey(gate("threads-open", {}, t))).not.toBe(promptKey(gate("threads-open", {}, [...t, { ...t[0]!, id: "T2" }])));
     expect(promptKey(gate("changes-requested"))).toBe(promptKey(gate("changes-requested", { headRefOid: "h2" })));
   });
+
+  test("a new change-request review is a new round, though its body is the same", () => {
+    const body = "<!-- agent-dev:review -->\nVerdict: changes requested";
+    const round = (id: string, at: string, over: Record<string, unknown> = {}) =>
+      gate("changes-requested", { latestReviews: [{ id, author: { login: "rohit-bluebird" }, state: "CHANGES_REQUESTED", body, submittedAt: at }], ...over });
+    const first = round("PRR_1", "2026-12-09T17:36:46Z");
+    const second = round("PRR_2", "2026-12-09T17:44:52Z");
+    expect(first.detail).toBe(second.detail); // the text alone cannot tell the rounds apart
+    expect(promptKey(first)).not.toBe(promptKey(second));
+    // The worker's push or resolved threads, under the same review, are not news.
+    expect(promptKey(first)).toBe(promptKey(round("PRR_1", "2026-12-09T17:36:46Z", { headRefOid: "h2" })));
+    // A review with no id is told apart by its reviewer and time.
+    expect(round("", "2026-12-09T17:36:46Z").requests).toEqual(["rohit-bluebird@2026-12-09T17:36:46Z"]);
+  });
 });
 
 describe("sweepSlot", () => {
@@ -428,6 +442,22 @@ describe("runWork", () => {
     expect((await runWork(h.env, [h.repo], EMPTY_Q)).prompted).toBe(0);
     h.prs.views.set(5, prView("checks-failed", { headRefOid: "h2" }));
     expect((await runWork(h.env, [h.repo], EMPTY_Q)).prompted).toBe(1);
+  });
+
+  test("each change-request round reaches the worker, though the reviewer's body never changes", async () => {
+    const h = await ready();
+    await slotWith(h, { status: "pr-opened" }, 5);
+    const body = "<!-- agent-dev:review -->\nVerdict: changes requested";
+    const round = (id: string, at: string, head: string) =>
+      prView("changes-requested", { headRefOid: head, latestReviews: [{ id, author: { login: "reviewer" }, state: "CHANGES_REQUESTED", body, submittedAt: at }] });
+    h.prs.views.set(5, round("PRR_1", "2026-12-07T10:00:00Z", "h1"));
+    expect((await runWork(h.env, [h.repo], EMPTY_Q)).prompted).toBe(1);
+    // The worker pushed and resolved its threads; the change request stands until the next review.
+    h.prs.views.set(5, round("PRR_1", "2026-12-07T10:00:00Z", "h2"));
+    expect((await runWork(h.env, [h.repo], EMPTY_Q)).prompted).toBe(0);
+    h.prs.views.set(5, round("PRR_2", "2026-12-07T11:00:00Z", "h2"));
+    expect((await runWork(h.env, [h.repo], EMPTY_Q)).prompted).toBe(1);
+    expect(h.term.named("promptAgent").length).toBe(2);
   });
 
   test("waiting on Copilot, a person or checks: passive, no worker turn, and the gate is recorded", async () => {
