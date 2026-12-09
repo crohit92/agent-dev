@@ -18,7 +18,7 @@ export interface Terminal {
   workspaceIds(): Promise<Set<string>>;
   paneIds(): Promise<Set<string>>;
   createWorkspace(label: string, cwd: string): Promise<[string, string | null]>;
-  placePane(workspace: string, cwd: string, workers: Set<string>, rootPane?: string | null): Promise<string>;
+  placePane(workspace: string, cwd: string, workers: Set<string>, anchor?: string | null): Promise<string>;
   startAgent(name: string, pane: string, args: string[]): Promise<void>;
   renamePane(pane: string, label: string): Promise<void>;
   promptAgent(name: string, text: string): Promise<void>;

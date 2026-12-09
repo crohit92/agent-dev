@@ -22,6 +22,13 @@ export class HerdrError extends Error {
 }
 
 type Obj = Record<string, unknown>;
+type Rect = { x: number; y: number; width: number; height: number };
+
+/** The pane with the largest area, or undefined for none. */
+function largest(panes: string[], rects: Map<string, Rect>): string | undefined {
+  const area = (p: string) => rects.get(p)!.width * rects.get(p)!.height;
+  return panes.length ? panes.reduce((a, b) => (area(b) > area(a) ? b : a)) : undefined;
+}
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
 
 export interface Timing {
@@ -107,7 +114,7 @@ export class HerdrTerminal {
     return id;
   }
 
-  private async rects(pane: string): Promise<Map<string, { x: number; y: number; width: number; height: number }>> {
+  private async rects(pane: string): Promise<Map<string, Rect>> {
     const layout = (await this.call(["pane", "layout", "--pane", pane])).layout;
     const rows = isObj(layout) && Array.isArray(layout.panes) ? layout.panes.filter(isObj) : [];
     return new Map(
@@ -119,34 +126,40 @@ export class HerdrTerminal {
   }
 
   /**
-   * Makes the pane for a new worker and returns its id. The loop's own pane
-   * keeps the left quarter and is split only for the first worker. Each later
-   * worker halves the largest of the repo's worker panes along its longer
-   * side. No other pane is ever split.
+   * Makes the pane for a new worker and returns its id. With a live anchor
+   * (the loop's own pane), the worker opens in the anchor's tab: the anchor
+   * keeps the left quarter and is split only for the first worker there, and
+   * each later worker halves the largest of the repo's worker panes in that
+   * tab along its longer side. A worker pane in another tab is never split.
+   * With no live anchor, the same rule runs on the tab of the repo's first
+   * worker pane, or else of the workspace's top-left pane. No other pane is
+   * ever split.
    */
-  async placePane(workspace: string, cwd: string, workers: Set<string>, rootPane?: string | null): Promise<string> {
+  async placePane(workspace: string, cwd: string, workers: Set<string>, anchor?: string | null): Promise<string> {
     const live = await this.panes(workspace);
     if (!live.length) throw new HerdrError(`workspace ${workspace} has no panes to split`);
+    if (anchor && live.includes(anchor)) {
+      // `pane layout` answers for the anchor's own tab only.
+      const rects = await this.rects(anchor);
+      const target = largest(live.filter((p) => workers.has(p) && rects.has(p)), rects);
+      return target ? this.halve(cwd, target, rects) : this.splitPane(cwd, "right", anchor, ORCHESTRATOR_SHARE);
+    }
     const mine = live.filter((p) => workers.has(p));
     if (mine.length) {
       const rects = await this.rects(mine[0]!);
-      const sized = mine.filter((p) => rects.has(p));
-      if (sized.length) {
-        const area = (p: string) => rects.get(p)!.width * rects.get(p)!.height;
-        const target = sized.reduce((a, b) => (area(b) > area(a) ? b : a));
-        const r = rects.get(target)!;
-        return this.splitPane(cwd, r.width >= r.height * CELL_ASPECT ? "right" : "down", target, 0.5);
-      }
+      const target = largest(mine.filter((p) => rects.has(p)), rects);
+      if (target) return this.halve(cwd, target, rects);
     }
-    let orchestrator: string;
-    if (rootPane && live.includes(rootPane)) orchestrator = rootPane;
-    else {
-      const rects = await this.rects(live[0]!);
-      const all = [...rects.entries()];
-      all.sort(([, a], [, b]) => a.x - b.x || a.y - b.y);
-      orchestrator = all[0]?.[0] ?? live[0]!;
-    }
-    return this.splitPane(cwd, "right", orchestrator, ORCHESTRATOR_SHARE);
+    const rects = await this.rects(live[0]!);
+    const all = [...rects.entries()];
+    all.sort(([, a], [, b]) => a.x - b.x || a.y - b.y);
+    return this.splitPane(cwd, "right", all[0]?.[0] ?? live[0]!, ORCHESTRATOR_SHARE);
+  }
+
+  /** Halves `target` along its longer side. */
+  private halve(cwd: string, target: string, rects: Map<string, Rect>): Promise<string> {
+    const r = rects.get(target)!;
+    return this.splitPane(cwd, r.width >= r.height * CELL_ASPECT ? "right" : "down", target, 0.5);
   }
 
   /**

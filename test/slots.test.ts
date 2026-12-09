@@ -362,6 +362,16 @@ describe("state folder files", () => {
     expect(state.workspace("r")).toBeNull();
   });
 
+  test("the loop's pane is recorded with the workspace; a record from before has none", () => {
+    state.setWorkspace("r", "w7", "w7:p3");
+    expect([state.workspace("r"), state.anchorPane("r")]).toEqual(["w7", "w7:p3"]);
+    writeFileSync(state.workspacePath("r"), "w7\n"); // written before the pane was recorded
+    expect([state.workspace("r"), state.anchorPane("r")]).toEqual(["w7", null]);
+    state.setWorkspace("r", "w7", "w7:p3");
+    state.setWorkspace("r", null);
+    expect(state.anchorPane("r")).toBeNull();
+  });
+
   test("one work run per repo: a second waits, then gives up; another repo is not held up", async () => {
     await state.workLock("r", async () => {
       const err = await state.workLock("r", async () => 1, 200).catch((e) => e);

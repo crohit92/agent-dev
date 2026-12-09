@@ -593,10 +593,11 @@ describe("commands", () => {
     const h = await harness();
     h.env.state.setWorkspace("s", "w7");
     const other = { ...h.repo, id: "s" };
-    expect(await cmdStart(h.env, [h.repo], [], [h.repo, other], { HERDR_WORKSPACE_ID: "w7" })).toBe(0);
+    expect(await cmdStart(h.env, [h.repo], [], [h.repo, other], { HERDR_WORKSPACE_ID: "w7", HERDR_PANE_ID: "w7:p4" })).toBe(0);
     expect(h.env.state.workspace("r")).toBe("w7");
+    expect(h.env.state.anchorPane("r")).toBe("w7:p4"); // new workers open in this pane's tab
     expect(h.env.state.workspace("s")).toBeNull();
-    expect(JSON.parse(h.env.lines.at(-1)!)).toEqual({ repo: "r", minutes: h.repo.loop_minutes, workspace: "w7" });
+    expect(JSON.parse(h.env.lines.at(-1)!)).toEqual({ repo: "r", minutes: h.repo.loop_minutes, workspace: "w7", pane: "w7:p4" });
     expect(await cmdStart(h.env, [h.repo], [], [h.repo], {})).toBe(2); // not in a herdr pane
   });
 });

@@ -351,22 +351,33 @@ export class State {
     return repos.map((r) => ({ ...r, ...this.seats(r.id) }));
   }
 
-  // ---- workspace: the herdr workspace the repo's new workers open in
+  // ---- workspace: the herdr workspace the repo's new workers open in, and the
+  // loop's own pane in it, whose tab they open in. One line each; a file from
+  // before the pane was recorded has only the first.
 
   workspacePath(repoId: string): string {
     return this.file("WORKSPACE", repoId);
   }
 
-  workspace(repoId: string): string | null {
+  private workspaceLines(repoId: string): string[] {
     try {
-      return readFileSync(this.workspacePath(repoId), "utf8").trim() || null;
+      return readFileSync(this.workspacePath(repoId), "utf8").split(/\r?\n/).map((l) => l.trim());
     } catch {
-      return null;
+      return [];
     }
   }
 
-  /** Records the workspace id whole, or removes the record when `ident` is null. */
-  setWorkspace(repoId: string, ident: string | null): void {
+  workspace(repoId: string): string | null {
+    return this.workspaceLines(repoId)[0] || null;
+  }
+
+  /** The pane `start` ran in: new workers open in its tab. null when none was recorded. */
+  anchorPane(repoId: string): string | null {
+    return this.workspace(repoId) === null ? null : this.workspaceLines(repoId)[1] || null;
+  }
+
+  /** Records the workspace id whole, with the loop's pane when known, or removes the record when `ident` is null. */
+  setWorkspace(repoId: string, ident: string | null, pane: string | null = null): void {
     const path = this.workspacePath(repoId);
     if (ident === null) {
       try {
@@ -376,7 +387,7 @@ export class State {
       }
       return;
     }
-    writeWhole(path, `${ident}\n`);
+    writeWhole(path, `${ident}\n${pane ? `${pane}\n` : ""}`);
   }
 
   // ---- one work run per repo: a refill an event started and the timer's run never claim at once

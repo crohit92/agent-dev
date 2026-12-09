@@ -553,8 +553,9 @@ export async function cmdSeats(env: Env, repos: RepoConfig[], rest: string[]): P
 
 /**
  * `start`: the repo's loop runs in this herdr pane. Records the pane's
- * workspace as where the repo's new workers open, and prints the loop's
- * timing for the dashboard. One workspace holds one repo's workers.
+ * workspace as where the repo's new workers open, and the pane itself, so
+ * they open in its tab; prints the loop's timing for the dashboard. One
+ * workspace holds one repo's workers.
  */
 export async function cmdStart(env: Env, repos: RepoConfig[], rest: string[], all: RepoConfig[], processEnv: Record<string, string | undefined>): Promise<number> {
   if (rest.length || repos.length !== 1) {
@@ -573,8 +574,9 @@ export async function cmdStart(env: Env, repos: RepoConfig[], rest: string[], al
       env.log(`herdr workspace ${here} was ${other.id}'s; ${other.id} claims nothing new until \`/agent-dev start\` runs in its checkout`);
     }
   }
-  env.state.setWorkspace(repo.id, here);
-  env.say(JSON.stringify({ repo: repo.id, minutes: repo.loop_minutes, workspace: here }));
+  const pane = processEnv.HERDR_PANE_ID || null;
+  env.state.setWorkspace(repo.id, here, pane);
+  env.say(JSON.stringify({ repo: repo.id, minutes: repo.loop_minutes, workspace: here, pane }));
   return 0;
 }
 

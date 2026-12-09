@@ -129,6 +129,43 @@ describe("placing a worker's pane", () => {
     expect(split(f)[0]).toBe("w1");
   });
 
+  // Two tabs: `pane layout` answers with the asked pane's own tab.
+  function tabs(live: string[], tab: Record<string, string>, rects: Record<string, [number, number, number, number]>) {
+    const f = new FakeRunner()
+      .on("pane list --workspace", ok({ panes: live.map((p) => ({ pane_id: p, tab_id: tab[p] })) }))
+      .on("pane split", ok({ pane: { pane_id: "new" } }));
+    f.on("pane layout", (argv: string[]) => {
+      const t = tab[argv[argv.indexOf("--pane") + 1]!];
+      const panes = Object.entries(rects).filter(([p]) => tab[p] === t).map(([p, [x, y, width, height]]) => ({ pane_id: p, rect: { x, y, width, height } }));
+      return ok({ layout: { panes } });
+    });
+    return f;
+  }
+
+  test("the first worker in the anchor's tab splits the anchor, though another tab is listed first", async () => {
+    const tab = { a: "t1", b: "t1", loop: "t2" };
+    const f = tabs(["a", "b", "loop"], tab, { a: [0, 0, 143, 73], b: [143, 0, 142, 73], loop: [0, 0, 285, 73] });
+    await term(f).placePane("w", "C:/wt", new Set(), "loop");
+    expect(split(f)).toEqual(["loop", "right", "0.25"]);
+  });
+
+  test("a worker pane in another tab is never split; the anchor's tab gets the worker", async () => {
+    const tab = { old: "t1", loop: "t2", w2: "t2" };
+    const rects: Record<string, [number, number, number, number]> = { old: [0, 0, 285, 73], loop: [0, 0, 72, 73], w2: [72, 0, 213, 73] };
+    const f = tabs(["old", "loop", "w2"], tab, rects);
+    await term(f).placePane("w", "C:/wt", new Set(["old", "w2"]), "loop");
+    expect(split(f)).toEqual(["w2", "right", "0.5"]);
+    const none = tabs(["old", "loop"], tab, rects);
+    await term(none).placePane("w", "C:/wt", new Set(["old"]), "loop");
+    expect(split(none)).toEqual(["loop", "right", "0.25"]);
+  });
+
+  test("a closed anchor falls back to the repo's worker panes", async () => {
+    const f = layout(["o", "w1"], { o: [0, 0, 72, 73], w1: [72, 0, 213, 73] });
+    await term(f).placePane("w", "C:/wt", new Set(["w1"]), "gone");
+    expect(split(f)).toEqual(["w1", "right", "0.5"]);
+  });
+
   test("a workspace with no panes fails", async () => {
     await expect(term(layout([])).placePane("w", "C:/wt", new Set())).rejects.toThrow("has no panes");
   });

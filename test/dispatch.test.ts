@@ -56,11 +56,18 @@ describe("home", () => {
     expect(await home(h.env, h.repo)).toEqual(["w1", null]);
   });
 
+  test("the pane start ran in is the anchor, so workers open in its tab", async () => {
+    const h = await harness();
+    h.env.state.setWorkspace("r", "w1", "w1:p4");
+    expect(await home(h.env, h.repo)).toEqual(["w1", "w1:p4"]);
+  });
+
   test("a closed one is replaced by a new workspace, which is recorded", async () => {
     const h = await harness();
     h.env.state.setWorkspace("r", "w-gone");
     expect(await home(h.env, h.repo)).toEqual(["w9", "w9:p1"]);
     expect(h.env.state.workspace("r")).toBe("w9");
+    expect(h.env.state.anchorPane("r")).toBe("w9:p1");
     expect(h.term.named("createWorkspace")[0]![1]).toBe("r");
   });
 });

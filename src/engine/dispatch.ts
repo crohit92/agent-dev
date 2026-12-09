@@ -302,16 +302,17 @@ export async function writeSlotDir(env: Env, repo: RepoConfig, job: Job, slot: S
 }
 
 /**
- * [workspace id, root pane or null] where the repo's new workers open, or
- * null when no `start` recorded one (then nothing new is claimed). A recorded
- * workspace that has closed is replaced and the new one recorded.
+ * [workspace id, anchor pane or null] where the repo's new workers open, or
+ * null when no `start` recorded one (then nothing new is claimed). The anchor
+ * is the loop's pane `start` recorded: workers open in its tab. A recorded
+ * workspace that has closed is replaced, and the new one and its root pane recorded.
  */
 export async function home(env: Env, repo: RepoConfig): Promise<[string, string | null] | null> {
   const ident = env.state.workspace(repo.id);
   if (ident === null) return null;
-  if ((await env.term.workspaceIds()).has(ident)) return [ident, null];
+  if ((await env.term.workspaceIds()).has(ident)) return [ident, env.state.anchorPane(repo.id)];
   const [created, root] = await env.term.createWorkspace(repo.workspace || repo.id, repo.path);
-  env.state.setWorkspace(repo.id, created);
+  env.state.setWorkspace(repo.id, created, root);
   env.log(`${repo.id}: herdr workspace ${ident} is closed; new workers open in ${created}`);
   return [created, root];
 }
@@ -383,9 +384,9 @@ export async function dispatchOne(env: Env, repo: RepoConfig, job: Job, kind: Ki
       [worktree, madeTree] = await ensureWorktree(env, repo, `review-${job.id}`, { detach: true });
     }
 
-    const [workspace, rootPane] = where;
+    const [workspace, anchor] = where;
     const workers = new Set((await table.load()).filter((s) => s.repo === repo.id && s.paneId).map((s) => s.paneId));
-    const pane = await env.term.placePane(workspace, worktree, workers, rootPane);
+    const pane = await env.term.placePane(workspace, worktree, workers, anchor);
     const name = agentName(repo.id, job.id, kind);
     await table.attachPane(slot.index, { paneId: pane, agent: name, branch, worktree });
     Object.assign(slot, { paneId: pane, agent: name, branch, worktree });
