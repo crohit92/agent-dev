@@ -436,6 +436,99 @@ describe("Stop after a push", () => {
   });
 });
 
+describe("a reviewer's findings are line comments", () => {
+  const refused = async (cmd: string) => decision((await hook("PreToolUse", bash(cmd))).out) === "deny";
+
+  test("in a review, a change request, a comment review or a PR comment is refused, saying how to post", async () => {
+    doc.kind = "review";
+    writeSlot();
+    for (const cmd of [
+      'gh pr review 77 --request-changes --body "x"',
+      'gh pr review 77 -r -b "x"',
+      'gh pr review 77 --comment --body "x"',
+      'gh pr review 77 -c -b "x"',
+      'gh pr comment 77 --body "x"',
+      'cd src && gh pr review 77 --request-changes -b "x"',
+    ]) {
+      expect([cmd, await refused(cmd)]).toEqual([cmd, true]);
+    }
+    expect(reason((await hook("PreToolUse", bash('gh pr review 77 --comment -b "x"'))).out)).toContain("--input review.json");
+  });
+
+  test("in a review, an approval and reading the PR pass", async () => {
+    doc.kind = "review";
+    writeSlot();
+    for (const cmd of ['gh pr review 77 --approve -b "x"', "gh pr diff 77", "gh pr view 77 --comments"]) {
+      expect([cmd, await refused(cmd)]).toEqual([cmd, false]);
+    }
+  });
+
+  test("a worker answering on its own PR may still comment", async () => {
+    expect(await refused('gh pr comment 5 --body "fixed in abc123"')).toBe(false);
+  });
+
+  const M = "<!-- agent-dev:review -->";
+  const review = (over: Record<string, unknown> = {}) =>
+    JSON.stringify({
+      event: "REQUEST_CHANGES",
+      body: `${M}\nVerdict: changes requested`,
+      comments: [{ path: "src/a.ts", line: 3, side: "RIGHT", body: "handle null" }],
+      ...over,
+    });
+  const POST = "gh api repos/o/r/pulls/77/reviews --input review.json";
+  const posting = async (json: string | null, cmd = POST) => {
+    doc.kind = "review";
+    writeSlot();
+    if (json !== null) writeFileSync(join(wt, "review.json"), json);
+    return (await hook("PreToolUse", payload({ tool_name: "Bash", cwd: fwd(wt), tool_input: { command: cmd } }))).out;
+  };
+
+  test("a review.json with each finding as a line comment is posted; so is an approval with none", async () => {
+    expect(await posting(review())).toBeNull();
+    expect(await posting(review({ event: "APPROVE", body: `${M}\nVerdict: approve`, comments: [] }))).toBeNull();
+    expect(await posting(review({ event: "COMMENT", body: `${M}\nVerdict: approve`, comments: undefined }))).toBeNull();
+  });
+
+  test("a review.json whose findings are not line comments is refused, saying what to fix", async () => {
+    const cases: Array<[string, string]> = [
+      [review({ body: `${M}\nVerdict: changes requested\n\n1. src/a.ts:3 handle null` }), "holds only the marker and the verdict"],
+      [review({ comments: [] }), "needs at least one entry"],
+      [review({ body: "Verdict: changes requested" }), "must start with the marker line"],
+      [review({ body: `${M}\nlooks wrong` }), '"Verdict: approve" or "Verdict: changes requested"'],
+      [review({ event: "APPROVE", body: `${M}\nVerdict: approve` }), "an approval has no"],
+      [review({ event: "DISMISS" }), '"event" must be'],
+      [review({ comments: [{ path: "src/a.ts", body: "x" }] }), 'needs "line"'],
+      [review({ comments: [{ line: 3, body: "x" }] }), 'needs "path"'],
+      ["{not json", "is not JSON"],
+    ];
+    for (const [json, why] of cases) {
+      const out = await posting(json);
+      expect([why, decision(out)]).toEqual([why, "deny"]);
+      expect(reason(out)).toContain(why);
+    }
+  });
+
+  test("a review posted any other way through the API is refused; reading reviews passes", async () => {
+    expect(reason(await posting(null, "gh api repos/o/r/pulls/77/reviews --input missing.json"))).toContain("is not there");
+    for (const cmd of [
+      "gh api repos/o/r/pulls/77/reviews -f event=REQUEST_CHANGES -f body=x",
+      "gh api -X POST repos/o/r/pulls/77/reviews",
+      "gh api repos/o/r/pulls/77/reviews --input -",
+      "gh api repos/o/r/pulls/77/reviews/5/events --input review.json",
+      "gh api --method=POST repos/o/r/pulls/77/reviews/5/comments -f body=x",
+    ]) {
+      expect([cmd, reason(await posting(review(), cmd))]).toEqual([cmd, expect.stringContaining("--input review.json")]);
+    }
+    for (const cmd of ["gh api repos/o/r/pulls/77/reviews", "gh api repos/o/r/pulls/77/reviews --paginate", "gh api -X GET repos/o/r/pulls/77/reviews"]) {
+      expect([cmd, await posting(null, cmd)]).toEqual([cmd, null]);
+    }
+  });
+
+  test("outside a review, the review API is not checked", async () => {
+    expect((await hook("PreToolUse", bash("gh api repos/o/r/pulls/5/reviews -f body=x"))).out).toBeNull();
+  });
+});
+
 describe("Stop after a review", () => {
   beforeEach(() => {
     doc.kind = "review";

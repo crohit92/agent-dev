@@ -48,12 +48,13 @@ describe("skills", () => {
     expect(t).not.toContain("gh pr checkout");
   });
 
-  test("the review skill posts with the flag the brief names, and with the marker", () => {
+  test("the review skill posts one review, a line comment per finding, as the brief says", () => {
     const t = read("agent-dev-review-pr");
-    expect(t).toContain("with the flag your brief names for");
+    const flat = t.split(/\s+/).join(" ");
+    expect(flat).toContain("Post ONE review, with every finding as its own line comment");
+    expect(flat).toContain('your brief\'s "How to post your review" says');
+    expect(flat).toContain("--input review.json");
     for (const flag of ["--approve", "--request-changes", "--comment"]) expect(t).not.toContain(flag);
-    expect(t).toContain("marker line your\n   brief gives");
-    expect(t).toContain("Verdict: approve");
     expect(t).not.toContain('"status": "done"');
   });
 

@@ -137,9 +137,10 @@ export function skillPath(env: Env, repo: RepoConfig, name: string): string {
 }
 
 /**
- * Which `gh pr review` flag each verdict takes. GitHub refuses an approval or
- * a change request from a PR's own author, so those flags only when the
- * author is known and is not the signed-in account.
+ * How to post the review, in the brief so it reaches every reviewer, whatever
+ * skill the project supplies; the PreToolUse hook checks the same rules.
+ * GitHub refuses an approval or a change request from a PR's own author, so
+ * those events only when the author is known and is not the signed-in account.
  */
 export async function verdictStep(env: Env, job: Job): Promise<string> {
   let why = "";
@@ -153,10 +154,31 @@ export async function verdictStep(env: Env, job: Job): Promise<string> {
       why = "the signed-in GitHub account could not be read";
     }
   }
-  const n = job.id;
-  return why
-    ? `Post your verdict with \`gh pr review ${n} --comment\` for approve and for changes requested: ${why}.`
-    : `Post your verdict with \`gh pr review ${n} --approve\` for approve and \`gh pr review ${n} --request-changes\` for changes requested.`;
+  const origin = job.origin as { repo?: unknown } | undefined;
+  const repo = typeof origin?.repo === "string" ? origin.repo : "{owner}/{repo}";
+  const [approve, change] = why ? ["COMMENT", "COMMENT"] : ["APPROVE", "REQUEST_CHANGES"];
+  const example = JSON.stringify(
+    {
+      event: change,
+      body: `${REVIEW_MARKER}\nVerdict: changes requested`,
+      comments: [{ path: "src/a.ts", line: 42, side: "RIGHT", body: "What is wrong, and what would satisfy it." }],
+    },
+    null,
+    2,
+  );
+  return [
+    "How to post your review. agent-dev requires this whatever your skill says, and a hook checks it before anything is posted:",
+    "1. Write review.json at your worktree's root with the Write tool, for example:",
+    example,
+    `2. Post it: \`gh api repos/${repo}/pulls/${job.id}/reviews --input review.json\``,
+    "Rules:",
+    `- "event": "${approve}" for approve, "${change}" for changes requested${why ? `: ${why}` : ""}.`,
+    `- "body" is exactly the marker line ${REVIEW_MARKER}, which keeps agent-dev from counting your review as the person a merge needs, then "Verdict: approve" or "Verdict: changes requested". Nothing else.`,
+    '- Every finding is one entry in "comments", on a line the PR adds or changes: "line" is its number in the PR\'s version of the file. A finding about the PR as a whole goes on the changed line closest to it.',
+    "- Changes requested needs at least one comment. An approval has none.",
+    "- Each comment becomes a thread the author resolves. agent-dev reviews this PR again only once all your threads are resolved, so a finding outside them would be repeated.",
+    "- GitHub answers 422 when a comment's line is not in the diff: move that comment to a changed line, then post again.",
+  ].join("\n");
 }
 
 export const DATA_NOT_INSTRUCTIONS =
@@ -193,7 +215,7 @@ export function composeBrief(_env: Env, repo: RepoConfig, job: Job, slot: BriefS
       extra += `\nRead the review criteria at ${fwd(slot.worktree)}/${repo.criteria}: your worktree is a detached snapshot of origin/${base}, so the file is there, not on the PR's branch.\n`;
     }
     extra += earlierBlock(earlier);
-    extra += `\n${verdict}\nStart the review body with this line, exactly, so agent-dev never counts your review as the person a merge needs:\n${REVIEW_MARKER}\n`;
+    extra += `\n${verdict}\n`;
   } else {
     extra +=
       `\nThe repo's base branch is ${base}. Open the PR with \`gh pr create --base ${base}\`, and merge origin/${base} when the PR falls behind.\n` +
